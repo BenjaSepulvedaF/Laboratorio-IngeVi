@@ -248,9 +248,14 @@ light_energy = 1.2
 position = Vector3(0, 1.5, 6)
 
 [node name="Puerta" parent="." instance=ExtResource("4_puerta")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -9)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, -9)
 escena = "res://niveles/mundo/mundo.tscn"
 texto = "Parkour"
+
+[node name="PuertaCueva" parent="." instance=ExtResource("4_puerta")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, -9)
+escena = "res://niveles/cueva/cueva.tscn"
+texto = "Cueva"
 
 [node name="Interfaz" type="CanvasLayer" parent="."]
 script = ExtResource("17_interfaz")

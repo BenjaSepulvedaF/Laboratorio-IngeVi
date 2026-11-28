@@ -1,0 +1,321 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://niveles/cueva/cueva.gd" id="1_cueva"]
+[ext_resource type="PackedScene" path="res://jugador/jugador.tscn" id="2_jugador"]
+[ext_resource type="Script" path="res://ui/interfaz.gd" id="3_interfaz"]
+[ext_resource type="Script" path="res://objetos/altar/altar.gd" id="4_altar"]
+[ext_resource type="PackedScene" path="res://objetos/orbe/orbe.tscn" id="5_orbe"]
+[ext_resource type="PackedScene" path="res://objetos/puerta/puerta.tscn" id="6_puerta"]
+[ext_resource type="Texture2D" path="res://assets/texturas/basalto/Rock035_1K-JPG_Color.jpg" id="7_roca_color"]
+[ext_resource type="Texture2D" path="res://assets/texturas/basalto/Rock035_1K-JPG_NormalGL.jpg" id="8_roca_normal"]
+[ext_resource type="Texture2D" path="res://assets/texturas/basalto/Rock035_1K-JPG_Roughness.jpg" id="9_roca_rough"]
+[ext_resource type="Texture2D" path="res://assets/texturas/basalto/Rock035_1K-JPG_AmbientOcclusion.jpg" id="10_roca_ao"]
+[ext_resource type="Texture2D" path="res://assets/texturas/superficie/PavingStones138_1K-JPG_Color.jpg" id="11_piso_color"]
+[ext_resource type="Texture2D" path="res://assets/texturas/superficie/PavingStones138_1K-JPG_NormalGL.jpg" id="12_piso_normal"]
+[ext_resource type="Texture2D" path="res://assets/texturas/superficie/PavingStones138_1K-JPG_Roughness.jpg" id="13_piso_rough"]
+[ext_resource type="Texture2D" path="res://assets/texturas/superficie/PavingStones138_1K-JPG_AmbientOcclusion.jpg" id="14_piso_ao"]
+
+[sub_resource type="Environment" id="Environment_cueva"]
+background_mode = 1
+background_color = Color(0.03, 0.035, 0.05, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.22, 0.24, 0.3, 1)
+ambient_light_energy = 0.65
+glow_enabled = true
+fog_enabled = true
+fog_light_color = Color(0.08, 0.09, 0.13, 1)
+fog_density = 0.025
+
+[sub_resource type="StandardMaterial3D" id="Material_Roca"]
+albedo_color = Color(0.48, 0.5, 0.56, 1)
+albedo_texture = ExtResource("7_roca_color")
+roughness_texture = ExtResource("9_roca_rough")
+roughness_texture_channel = 4
+normal_enabled = true
+normal_scale = 1.5
+normal_texture = ExtResource("8_roca_normal")
+ao_enabled = true
+ao_texture = ExtResource("10_roca_ao")
+uv1_triplanar = true
+uv1_triplanar_sharpness = 3.5
+uv1_scale = Vector3(0.25, 0.25, 0.25)
+
+[sub_resource type="StandardMaterial3D" id="Material_Piso"]
+albedo_color = Color(0.55, 0.55, 0.6, 1)
+albedo_texture = ExtResource("11_piso_color")
+roughness_texture = ExtResource("13_piso_rough")
+roughness_texture_channel = 4
+normal_enabled = true
+normal_scale = 1.2
+normal_texture = ExtResource("12_piso_normal")
+ao_enabled = true
+ao_texture = ExtResource("14_piso_ao")
+uv1_triplanar = true
+uv1_triplanar_sharpness = 3.0
+uv1_scale = Vector3(0.3, 0.3, 0.3)
+
+[sub_resource type="StandardMaterial3D" id="Material_Antorcha"]
+albedo_color = Color(1, 0.65, 0.2, 1)
+emission_enabled = true
+emission = Color(1, 0.5, 0.12, 1)
+emission_energy_multiplier = 3.0
+
+[sub_resource type="StandardMaterial3D" id="Material_Trampa"]
+albedo_color = Color(0.85, 0.15, 0.25, 1)
+emission_enabled = true
+emission = Color(0.95, 0.15, 0.2, 1)
+emission_energy_multiplier = 2.0
+
+[sub_resource type="BoxShape3D" id="Suelo_forma"]
+size = Vector3(24, 1, 44)
+
+[sub_resource type="BoxMesh" id="Suelo_malla"]
+size = Vector3(24, 1, 44)
+
+[sub_resource type="CylinderShape3D" id="Pedestal_forma"]
+height = 0.8
+radius = 0.55
+
+[sub_resource type="CylinderMesh" id="Pedestal_malla"]
+top_radius = 0.45
+bottom_radius = 0.6
+height = 0.8
+
+[sub_resource type="CylinderShape3D" id="Altar_area"]
+height = 2.0
+radius = 1.6
+
+[sub_resource type="BoxShape3D" id="Trampa_area"]
+size = Vector3(2.4, 1.0, 2.4)
+
+[node name="Cueva" type="Node3D"]
+script = ExtResource("1_cueva")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_cueva")
+
+[node name="LuzTenue" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.35, 0.936, 0, -0.936, 0.35, 0, 12, 0)
+light_color = Color(0.45, 0.52, 0.72, 1)
+light_energy = 0.35
+
+[node name="Suelo" type="StaticBody3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Suelo"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("Suelo_forma")
+
+[node name="Malla" type="MeshInstance3D" parent="Suelo"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = SubResource("Suelo_malla")
+surface_material_override/0 = SubResource("Material_Piso")
+
+[node name="Techo" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7.5, 0)
+size = Vector3(26, 1, 46)
+use_collision = true
+material = SubResource("Material_Roca")
+
+[node name="MuroNorte" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.5, -22.5)
+size = Vector3(26, 8, 1)
+use_collision = true
+material = SubResource("Material_Roca")
+
+[node name="MuroSur" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.5, 22.5)
+size = Vector3(26, 8, 1)
+use_collision = true
+material = SubResource("Material_Roca")
+
+[node name="MuroOeste" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.5, 3.5, 0)
+size = Vector3(1, 8, 44)
+use_collision = true
+material = SubResource("Material_Roca")
+
+[node name="MuroEste" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.5, 3.5, 0)
+size = Vector3(1, 8, 44)
+use_collision = true
+material = SubResource("Material_Roca")
+
+[node name="Pilar1" type="CSGCylinder3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 3.5, 8)
+radius = 0.85
+height = 7.0
+use_collision = true
+material = SubResource("Material_Roca")
+
+[node name="Antorcha1" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 2.8, 8)
+size = Vector3(0.25, 0.35, 0.25)
+material = SubResource("Material_Antorcha")
+
+[node name="Luz1" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, 3.1, 8)
+light_color = Color(1, 0.65, 0.28, 1)
+light_energy = 2.0
+omni_range = 12.0
+
+[node name="Pilar2" type="CSGCylinder3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 3.5, 8)
+radius = 0.85
+height = 7.0
+use_collision = true
+material = SubResource("Material_Roca")
+
+[node name="Antorcha2" type="CSGBox3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 2.8, 8)
+size = Vector3(0.25, 0.35, 0.25)
+material = SubResource("Material_Antorcha")
+
+[node name="Luz2" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, 3.1, 8)
+light_color = Color(1, 0.65, 0.28, 1)
+light_energy = 2.0
+omni_range = 12.0
+
+[node name="Pilar3" type="CSGCylinder3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 3.5, -6)
+radius = 0.85
+height = 7.0
+use_collision = true
+material = SubResource("Material_Roca")
+
+[node name="Luz3" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, 3.1, -6)
+light_color = Color(1, 0.65, 0.28, 1)
+light_energy = 2.0
+omni_range = 12.0
+
+[node name="Pilar4" type="CSGCylinder3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 3.5, -6)
+radius = 0.85
+height = 7.0
+use_collision = true
+material = SubResource("Material_Roca")
+
+[node name="Luz4" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, 3.1, -6)
+light_color = Color(1, 0.65, 0.28, 1)
+light_energy = 2.0
+omni_range = 12.0
+
+[node name="LuzReliquia" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.2, -16)
+light_color = Color(1, 0.84, 0.35, 1)
+light_energy = 2.4
+omni_range = 14.0
+
+[node name="AltarRecoger" type="Node3D" parent="."]
+position = Vector3(0, 0, -16)
+script = ExtResource("4_altar")
+modo = 0
+nombre_objeto = "Cáliz de Oro"
+
+[node name="Pedestal" type="StaticBody3D" parent="AltarRecoger"]
+position = Vector3(0, 0.4, 0)
+collision_layer = 1
+collision_mask = 4
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="AltarRecoger/Pedestal"]
+shape = SubResource("Pedestal_forma")
+
+[node name="Malla" type="MeshInstance3D" parent="AltarRecoger/Pedestal"]
+mesh = SubResource("Pedestal_malla")
+surface_material_override/0 = SubResource("Material_Roca")
+
+[node name="Orbe" parent="AltarRecoger" instance=ExtResource("5_orbe")]
+position = Vector3(0, 1.2, 0)
+
+[node name="Area3D" type="Area3D" parent="AltarRecoger"]
+position = Vector3(0, 1, 0)
+collision_layer = 0
+collision_mask = 4
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="AltarRecoger/Area3D"]
+shape = SubResource("Altar_area")
+
+[node name="Etiqueta" type="Label3D" parent="AltarRecoger"]
+position = Vector3(0, 2.2, 0)
+billboard = 1
+text = "Cáliz de Oro"
+font_size = 32
+modulate = Color(1, 0.85, 0.35, 1)
+
+[node name="AltarColocar" type="Node3D" parent="."]
+position = Vector3(-3.5, 0, 14)
+script = ExtResource("4_altar")
+modo = 1
+nombre_objeto = "Cáliz de Oro"
+
+[node name="Pedestal" type="StaticBody3D" parent="AltarColocar"]
+position = Vector3(0, 0.4, 0)
+collision_layer = 1
+collision_mask = 4
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="AltarColocar/Pedestal"]
+shape = SubResource("Pedestal_forma")
+
+[node name="Malla" type="MeshInstance3D" parent="AltarColocar/Pedestal"]
+mesh = SubResource("Pedestal_malla")
+surface_material_override/0 = SubResource("Material_Roca")
+
+[node name="Orbe" parent="AltarColocar" instance=ExtResource("5_orbe")]
+position = Vector3(0, 1.2, 0)
+
+[node name="Area3D" type="Area3D" parent="AltarColocar"]
+position = Vector3(0, 1, 0)
+collision_layer = 0
+collision_mask = 4
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="AltarColocar/Area3D"]
+shape = SubResource("Altar_area")
+
+[node name="Etiqueta" type="Label3D" parent="AltarColocar"]
+position = Vector3(0, 2.2, 0)
+billboard = 1
+text = "Altar de salida"
+font_size = 32
+modulate = Color(1, 0.85, 0.35, 1)
+
+[node name="TrampaPrueba" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0.05, 1)
+collision_layer = 0
+collision_mask = 4
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="TrampaPrueba"]
+position = Vector3(0, 0.5, 0)
+shape = SubResource("Trampa_area")
+
+[node name="Placa" type="CSGBox3D" parent="TrampaPrueba"]
+size = Vector3(2.4, 0.1, 2.4)
+material = SubResource("Material_Trampa")
+
+[node name="Etiqueta" type="Label3D" parent="TrampaPrueba"]
+position = Vector3(0, 1.2, 0)
+billboard = 1
+text = "Trampa (-25 HP)"
+font_size = 24
+modulate = Color(1, 0.35, 0.4, 1)
+
+[node name="PuntosEnemigos" type="Node3D" parent="."]
+
+[node name="SpawnEnemigo1" type="Marker3D" parent="PuntosEnemigos"]
+position = Vector3(-4, 0, -2)
+
+[node name="SpawnEnemigo2" type="Marker3D" parent="PuntosEnemigos"]
+position = Vector3(4, 0, -10)
+
+[node name="PuertaSpawn" parent="." instance=ExtResource("6_puerta")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 5.5, 0, 18.5)
+escena = "res://niveles/spawn/spawn.tscn"
+marca_inicio = false
+texto = "Vestíbulo"
+
+[node name="Jugador" parent="." instance=ExtResource("2_jugador")]
+position = Vector3(0, 1.5, 17)
+
+[node name="Interfaz" type="CanvasLayer" parent="."]
+script = ExtResource("3_interfaz")

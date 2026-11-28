@@ -9,11 +9,14 @@ const ORBE_LLEVADO := &"volcan_orbe_llevado"
 
 func _ready() -> void:
 	# El vestíbulo no tiene menú de inicio ni derrota: solo pausa.
+	interfaz.configurar_nivel("vestibulo")
 	interfaz.cerrar_menu()
 	interfaz.mostrar_objetivo("vestibulo")
 	interfaz.pausa_solicitada.connect(_alternar_pausa)
 	interfaz.jugar_solicitado.connect(_reanudar)
 	jugador.agarre_cambiado.connect(interfaz.mostrar_agarre)
+	jugador.inventario_cambiado.connect(interfaz.actualizar_inventario)
+	interfaz.actualizar_inventario(jugador.inventario)
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	# Si se llegó por una puerta cargando el orbe, el jugador lo sigue llevando.
 	if get_tree().get_meta(ORBE_LLEVADO, false):

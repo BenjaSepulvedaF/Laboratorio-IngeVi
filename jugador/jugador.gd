@@ -2,6 +2,9 @@ extends CharacterBody3D
 
 signal caida
 signal agarre_cambiado(activo: bool)
+signal vida_cambiada(vida_actual: int, vida_maxima: int, delta_vida: int)
+signal muerto
+signal inventario_cambiado(objetos: Array[Dictionary])
 
 enum Estado { NORMAL, COLGADO, ESCALANDO, BLOQUEADO }
 const SPEED := 5.0
@@ -24,7 +27,11 @@ const MASCARA_BORDES := 2
 # Caídas más lentas que esto (bajar un escalón) no suenan al aterrizar.
 const VELOCIDAD_ATERRIZAJE_AUDIBLE := 2.5
 
+@export var vida_maxima := 100
+
 var estado: Estado = Estado.NORMAL
+var vida_actual := 100
+var inventario: Array[Dictionary] = []
 var coyote_timer := 0.0
 var jump_buffer_timer := 0.0
 var first_person := false
@@ -66,6 +73,7 @@ var borde_agarrado: Node3D = null
 
 func _ready() -> void:
 	add_to_group("jugador")
+	vida_actual = vida_maxima
 	ultima_posicion_suelo = global_position
 	spring_arm.add_excluded_object(get_rid())
 	_apply_camera_mode()
@@ -429,6 +437,82 @@ func _girar_camara(giro: Vector2) -> void:
 	else:
 		camera_pivot.rotation.y = clampf(camera_pivot.rotation.y - giro.x, -1.1, 1.1)
 	camera_pivot.rotation.x = clampf(camera_pivot.rotation.x - giro.y, deg_to_rad(-65), deg_to_rad(45))
+
+
+func reiniciar_vida() -> void:
+	var delta := vida_maxima - vida_actual
+	vida_actual = vida_maxima
+	vida_cambiada.emit(vida_actual, vida_maxima, delta)
+
+
+func recibir_dano(cantidad: int) -> void:
+	if cantidad <= 0 or vida_actual <= 0 or estado == Estado.BLOQUEADO:
+		return
+	var anterior := vida_actual
+	vida_actual = maxi(0, vida_actual - cantidad)
+	var delta := vida_actual - anterior
+	if delta != 0:
+		vida_cambiada.emit(vida_actual, vida_maxima, delta)
+	if vida_actual == 0:
+		muerto.emit()
+
+
+func curar(cantidad: int) -> void:
+	if cantidad <= 0 or vida_actual <= 0:
+		return
+	var anterior := vida_actual
+	vida_actual = mini(vida_maxima, vida_actual + cantidad)
+	var delta := vida_actual - anterior
+	if delta != 0:
+		vida_cambiada.emit(vida_actual, vida_maxima, delta)
+
+
+func agregar_objeto(id: String, nombre: String, cantidad: int = 1, tipo: String = "reliquia") -> void:
+	if id == "" or cantidad <= 0:
+		return
+	for entrada in inventario:
+		if entrada["id"] == id:
+			entrada["cantidad"] = int(entrada["cantidad"]) + cantidad
+			inventario_cambiado.emit(inventario.duplicate(true))
+			return
+	inventario.append({
+		"id": id,
+		"nombre": nombre,
+		"cantidad": cantidad,
+		"tipo": tipo,
+	})
+	inventario_cambiado.emit(inventario.duplicate(true))
+
+
+func quitar_objeto(id: String, cantidad: int = 1) -> bool:
+	if id == "" or cantidad <= 0:
+		return false
+	for i in range(inventario.size()):
+		if inventario[i]["id"] == id:
+			var actual := int(inventario[i]["cantidad"])
+			if actual < cantidad:
+				return false
+			if actual == cantidad:
+				inventario.remove_at(i)
+			else:
+				inventario[i]["cantidad"] = actual - cantidad
+			inventario_cambiado.emit(inventario.duplicate(true))
+			return true
+	return false
+
+
+func tiene_objeto(id: String) -> bool:
+	for entrada in inventario:
+		if entrada["id"] == id and int(entrada["cantidad"]) > 0:
+			return true
+	return false
+
+
+func limpiar_inventario() -> void:
+	if inventario.is_empty():
+		return
+	inventario.clear()
+	inventario_cambiado.emit(inventario.duplicate(true))
 
 
 func _apply_camera_mode() -> void:
