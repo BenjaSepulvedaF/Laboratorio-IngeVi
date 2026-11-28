@@ -35,6 +35,42 @@ func _ejecutar() -> void:
 	comprobar(jugador.is_on_floor() and jugador.first_person, "Escalada en primera persona")
 	await tecla(KEY_V)
 
+	# Girar la cámara colgado y subir: la vista no debe cambiar de dirección.
+	await colocar_junto_borde(apoyo, Vector3.RIGHT)
+	jugador._girar_camara(Vector2(0.8, 0))
+	var vista_colgado: Vector3 = jugador.camera_pivot.global_basis.z
+	Input.action_press("saltar")
+	await pasos(42)
+	Input.action_release("saltar")
+	var vista_arriba: Vector3 = jugador.camera_pivot.global_basis.z
+	comprobar(jugador.is_on_floor() and vista_colgado.dot(vista_arriba) > 0.999, "Subir conserva la dirección de la cámara")
+	await colocar_junto_borde(apoyo, Vector3.RIGHT)
+	jugador._girar_camara(Vector2(-0.6, 0))
+	vista_colgado = jugador.camera_pivot.global_basis.z
+	Input.action_press("mover_atras")
+	await pasos(2)
+	Input.action_release("mover_atras")
+	comprobar(jugador.estado == jugador.Estado.NORMAL and vista_colgado.dot(jugador.camera_pivot.global_basis.z) > 0.999, "Soltarse conserva la dirección de la cámara")
+
+	# El marco del portal Inicio es sólido: no se atraviesan los pilares.
+	var puerta: Area3D = mundo.get_node("PuertaSpawn")
+	# Sin esto, si el pilar fallara el jugador cruzaría el portal y cambiaría de escena.
+	puerta.monitoring = false
+	for lado in [-1.0, 1.0]:
+		jugador.desbloquear()
+		var pilar: Vector3 = puerta.global_basis * Vector3(lado * 1.25, 0, 0)
+		var normal_puerta: Vector3 = -puerta.global_basis.z # lado de la isla
+		jugador.global_position = puerta.global_position + pilar + normal_puerta * 1.5 + Vector3.UP * (jugador.ALTURA_MEDIA + 0.05)
+		jugador.look_at(jugador.global_position - normal_puerta, Vector3.UP)
+		jugador.velocity = Vector3.ZERO
+		await pasos(5)
+		Input.action_press("mover_adelante")
+		await pasos(60)
+		Input.action_release("mover_adelante")
+		var avance: float = (jugador.global_position - puerta.global_position).dot(normal_puerta)
+		comprobar(avance > 0.5 and mundo.estado != mundo.Estado.INICIO, "El pilar %s del portal no se atraviesa (%.2f)" % ["izquierdo" if lado < 0 else "derecho", avance])
+	puerta.monitoring = true
+
 	for diagonal in [Vector3(1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(-1, 0, -1)]:
 		jugador.desbloquear()
 		jugador.bloqueo_agarre = 0

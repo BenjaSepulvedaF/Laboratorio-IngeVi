@@ -40,23 +40,26 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 shape = SubResource("Forma")
 
 [node name="PilarIzq" type="CSGBox3D" parent="."]
+use_collision = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.25, 1.6, 0)
 size = Vector3(0.5, 3.2, 0.8)
 material = SubResource("Piedra")
 
 [node name="PilarDer" type="CSGBox3D" parent="."]
+use_collision = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.25, 1.6, 0)
 size = Vector3(0.5, 3.2, 0.8)
 material = SubResource("Piedra")
 
 [node name="Dintel" type="CSGBox3D" parent="."]
+use_collision = true
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.35, 0)
 size = Vector3(3, 0.5, 0.8)
 material = SubResource("Piedra")
 
 [node name="Portal" type="CSGBox3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
-size = Vector3(2, 3, 0.1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+size = Vector3(2, 3.2, 0.1)
 material = SubResource("Portal")
 
 [node name="Luz" type="OmniLight3D" parent="."]

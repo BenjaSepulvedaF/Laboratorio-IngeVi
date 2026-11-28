@@ -318,7 +318,14 @@ func _escalar(delta: float) -> void:
 		estado = Estado.NORMAL
 		velocity = Vector3.ZERO
 		bloqueo_agarre = BLOQUEO_REAGARRE
-		camera_pivot.rotation.y = 0.0
+		_conservar_vista()
+
+
+# Colgado, la cámara gira sola (el cuerpo mira la pared). Al volver a moverse, ese
+# giro pasa al cuerpo: la vista queda donde el jugador la dejó, sin saltos.
+func _conservar_vista() -> void:
+	rotate_y(camera_pivot.rotation.y)
+	camera_pivot.rotation.y = 0.0
 
 
 # Para objetos externos: una plataforma que se derrumba suelta al jugador colgado.
@@ -332,7 +339,7 @@ func _soltarse() -> void:
 	estado = Estado.NORMAL
 	velocity = Vector3(0, -0.6, 0)
 	bloqueo_agarre = BLOQUEO_REAGARRE
-	camera_pivot.rotation.y = 0.0
+	_conservar_vista()
 	_limpiar_impulsos()
 	agarre_cambiado.emit(false)
 
