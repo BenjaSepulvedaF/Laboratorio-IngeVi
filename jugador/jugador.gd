@@ -5,6 +5,7 @@ signal agarre_cambiado(activo: bool)
 signal vida_cambiada(vida_actual: int, vida_maxima: int, delta_vida: int)
 signal muerto
 signal inventario_cambiado(objetos: Array[Dictionary])
+signal ataque_realizado(direccion: int)
 
 enum Estado { NORMAL, COLGADO, ESCALANDO, BLOQUEADO }
 const SPEED := 5.0
@@ -26,12 +27,19 @@ const ALTURA_MEDIA := 1.0
 const MASCARA_BORDES := 2
 # Caídas más lentas que esto (bajar un escalón) no suenan al aterrizar.
 const VELOCIDAD_ATERRIZAJE_AUDIBLE := 2.5
+const CAPACIDAD_INVENTARIO := 16
+const DURACION_ATAQUE := 0.26
 
 @export var vida_maxima := 100
 
 var estado: Estado = Estado.NORMAL
 var vida_actual := 100
 var inventario: Array[Dictionary] = []
+var espada_equipada := false
+var atacando := false
+var ataque_progreso := 0.0
+var ataque_direccion := 1
+var direccion_ataque_actual := 1
 var coyote_timer := 0.0
 var jump_buffer_timer := 0.0
 var first_person := false
@@ -74,6 +82,7 @@ var borde_agarrado: Node3D = null
 func _ready() -> void:
 	add_to_group("jugador")
 	vida_actual = vida_maxima
+	_inicializar_inventario()
 	ultima_posicion_suelo = global_position
 	spring_arm.add_excluded_object(get_rid())
 	_apply_camera_mode()
@@ -101,6 +110,11 @@ func _physics_process(delta: float) -> void:
 		var mirar := Input.get_vector("camara_izquierda", "camara_derecha", "camara_arriba", "camara_abajo")
 		if mirar != Vector2.ZERO:
 			_girar_camara(mirar * VELOCIDAD_CAMARA_MANDO * delta)
+	if atacando:
+		ataque_progreso += delta / DURACION_ATAQUE
+		if ataque_progreso >= 1.0:
+			atacando = false
+			ataque_progreso = 0.0
 	_update_animation(delta)
 	if estado != Estado.BLOQUEADO and global_position.y < -8.0:
 		caida.emit()
@@ -402,13 +416,34 @@ func _reproducir(sonido: AudioStreamPlayer) -> void:
 	sonido.play()
 
 
+func equipar_espada(equipada: bool) -> void:
+	espada_equipada = equipada
+	if not equipada:
+		atacando = false
+		ataque_progreso = 0.0
+	visual.establecer_espada(equipada)
+
+
+func atacar() -> bool:
+	if not espada_equipada or estado != Estado.NORMAL or atacando:
+		return false
+	atacando = true
+	ataque_progreso = 0.0
+	direccion_ataque_actual = ataque_direccion
+	ataque_direccion = -ataque_direccion
+	sonido_agarre.pitch_scale = 1.35 if direccion_ataque_actual > 0 else 1.2
+	sonido_agarre.play()
+	ataque_realizado.emit(direccion_ataque_actual)
+	return true
+
+
 func _update_animation(delta: float) -> void:
 	var apoyado := is_on_floor()
 	var velocidad_horizontal := Vector2(velocity.x, velocity.z).length()
 	var pose_borde := 1 if estado == Estado.COLGADO else (2 if estado == Estado.ESCALANDO else 0)
 	if agachado and estado == Estado.NORMAL:
 		pose_borde = 3
-	visual.animar(velocidad_horizontal, apoyado or estado == Estado.BLOQUEADO, grab_amount, delta, pose_borde, progreso_escalada)
+	visual.animar(velocidad_horizontal, apoyado or estado == Estado.BLOQUEADO, grab_amount, delta, pose_borde, progreso_escalada, atacando, ataque_progreso, direccion_ataque_actual)
 	if estado == Estado.NORMAL and apoyado and not was_on_floor:
 		# Feedback del aterrizaje: aplastamiento del cuerpo y sonido en el mismo tick.
 		visual.scale = Vector3(1.1, 0.85, 1.1)
@@ -421,6 +456,10 @@ func _update_animation(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if estado == Estado.BLOQUEADO:
 		return
+	if event.is_action_pressed("atacar") and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+		if atacar():
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("cambiar_camara"):
 		first_person = not first_person
 		_apply_camera_mode()
@@ -467,33 +506,45 @@ func curar(cantidad: int) -> void:
 		vida_cambiada.emit(vida_actual, vida_maxima, delta)
 
 
-func agregar_objeto(id: String, nombre: String, cantidad: int = 1, tipo: String = "reliquia") -> void:
+func _inicializar_inventario() -> void:
+	inventario.clear()
+	for i in range(CAPACIDAD_INVENTARIO):
+		inventario.append({})
+
+
+func agregar_objeto(id: String, nombre: String, cantidad: int = 1, tipo: String = "reliquia") -> bool:
 	if id == "" or cantidad <= 0:
-		return
+		return false
+	if inventario.size() != CAPACIDAD_INVENTARIO:
+		_inicializar_inventario()
 	for entrada in inventario:
-		if entrada["id"] == id:
+		if not entrada.is_empty() and entrada.get("id", "") == id:
 			entrada["cantidad"] = int(entrada["cantidad"]) + cantidad
 			inventario_cambiado.emit(inventario.duplicate(true))
-			return
-	inventario.append({
-		"id": id,
-		"nombre": nombre,
-		"cantidad": cantidad,
-		"tipo": tipo,
-	})
-	inventario_cambiado.emit(inventario.duplicate(true))
+			return true
+	for i in range(CAPACIDAD_INVENTARIO):
+		if inventario[i].is_empty():
+			inventario[i] = {
+				"id": id,
+				"nombre": nombre,
+				"cantidad": cantidad,
+				"tipo": tipo,
+			}
+			inventario_cambiado.emit(inventario.duplicate(true))
+			return true
+	return false
 
 
 func quitar_objeto(id: String, cantidad: int = 1) -> bool:
 	if id == "" or cantidad <= 0:
 		return false
 	for i in range(inventario.size()):
-		if inventario[i]["id"] == id:
+		if not inventario[i].is_empty() and inventario[i].get("id", "") == id:
 			var actual := int(inventario[i]["cantidad"])
 			if actual < cantidad:
 				return false
 			if actual == cantidad:
-				inventario.remove_at(i)
+				inventario[i] = {}
 			else:
 				inventario[i]["cantidad"] = actual - cantidad
 			inventario_cambiado.emit(inventario.duplicate(true))
@@ -501,17 +552,33 @@ func quitar_objeto(id: String, cantidad: int = 1) -> bool:
 	return false
 
 
+func intercambiar_ranuras(desde: int, hasta: int) -> void:
+	if desde < 0 or desde >= inventario.size() or hasta < 0 or hasta >= inventario.size():
+		return
+	if desde == hasta:
+		return
+	var temporal: Dictionary = inventario[desde]
+	inventario[desde] = inventario[hasta]
+	inventario[hasta] = temporal
+	inventario_cambiado.emit(inventario.duplicate(true))
+
+
 func tiene_objeto(id: String) -> bool:
 	for entrada in inventario:
-		if entrada["id"] == id and int(entrada["cantidad"]) > 0:
+		if not entrada.is_empty() and entrada.get("id", "") == id and int(entrada.get("cantidad", 0)) > 0:
 			return true
 	return false
 
 
 func limpiar_inventario() -> void:
-	if inventario.is_empty():
+	var tenia_algo := false
+	for entrada in inventario:
+		if not entrada.is_empty():
+			tenia_algo = true
+			break
+	if not tenia_algo:
 		return
-	inventario.clear()
+	_inicializar_inventario()
 	inventario_cambiado.emit(inventario.duplicate(true))
 
 

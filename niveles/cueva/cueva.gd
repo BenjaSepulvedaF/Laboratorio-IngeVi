@@ -33,6 +33,8 @@ func _ready() -> void:
 	interfaz.jugar_solicitado.connect(_jugar)
 	interfaz.reinicio_solicitado.connect(reiniciar)
 	interfaz.pausa_solicitada.connect(_alternar_pausa)
+	interfaz.inventario_alternado.connect(_al_alternar_inventario)
+	interfaz.ranura_intercambio_solicitado.connect(jugador.intercambiar_ranuras)
 
 	jugador.vida_cambiada.connect(interfaz.actualizar_vida)
 	jugador.inventario_cambiado.connect(interfaz.actualizar_inventario)
@@ -48,6 +50,9 @@ func _ready() -> void:
 	# Consumimos la marca si se entró por portal desde otro nivel.
 	if get_tree().has_meta(ORBE_LLEVADO):
 		get_tree().remove_meta(ORBE_LLEVADO)
+
+	jugador.agregar_objeto("espada_madera", "Espada de Madera", 1, "arma")
+	jugador.equipar_espada(true)
 
 	interfaz.actualizar_vida(jugador.vida_actual, jugador.vida_maxima, 0)
 	interfaz.actualizar_inventario(jugador.inventario)
@@ -87,6 +92,17 @@ func _alternar_pausa() -> void:
 		interfaz.reproducir_pausa()
 		estado_antes_pausa = estado
 		_menu(Estado.PAUSA)
+
+
+func _al_alternar_inventario(abierto: bool) -> void:
+	if estado != Estado.JUGANDO:
+		return
+	if abierto:
+		jugador.bloquear()
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	else:
+		jugador.desbloquear()
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 
 func _tocar_trampa(body: Node3D) -> void:

@@ -14,6 +14,8 @@ func _ready() -> void:
 	interfaz.mostrar_objetivo("vestibulo")
 	interfaz.pausa_solicitada.connect(_alternar_pausa)
 	interfaz.jugar_solicitado.connect(_reanudar)
+	interfaz.inventario_alternado.connect(_al_alternar_inventario)
+	interfaz.ranura_intercambio_solicitado.connect(jugador.intercambiar_ranuras)
 	jugador.agarre_cambiado.connect(interfaz.mostrar_agarre)
 	jugador.inventario_cambiado.connect(interfaz.actualizar_inventario)
 	interfaz.actualizar_inventario(jugador.inventario)
@@ -38,3 +40,12 @@ func _reanudar() -> void:
 	get_tree().paused = false
 	interfaz.cerrar_menu()
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+
+func _al_alternar_inventario(abierto: bool) -> void:
+	if abierto:
+		jugador.bloquear()
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	else:
+		jugador.desbloquear()
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)

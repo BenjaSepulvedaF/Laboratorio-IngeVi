@@ -70,14 +70,49 @@ func _ejecutar() -> void:
 	await pasos(2)
 	comprobar(jugador.vida_actual == 85 and interfaz.barra_vida.vida_actual == 85, "Curación actualiza barra de vida por señal")
 
-	# 4. Verificar recogida del Cáliz de Oro en inventario y entrega en altar.
+	# 4. Verificar espada inicial de madera y ataques alternados (izq->der y der->izq).
+	comprobar(jugador.tiene_objeto("espada_madera"), "Jugador parte con Espada de Madera en la cueva")
+	comprobar(jugador.espada_equipada and jugador.visual.espada_mano.visible, "Espada de Madera equipada y visible en la mano")
+	comprobar(interfaz.etiquetas_inventario[0].text == "Espada de Madera", "Espada de Madera visible en ranura 1 del HUD")
+	var direcciones_ataque: Array[int] = []
+	jugador.ataque_realizado.connect(func(dir: int) -> void: direcciones_ataque.append(dir))
+	comprobar(jugador.atacar(), "Primer ataque se ejecuta")
+	await pasos(22)
+	comprobar(jugador.atacar(), "Segundo ataque se ejecuta tras terminar el primero")
+	await pasos(22)
+	comprobar(direcciones_ataque.size() == 2 and direcciones_ataque[0] == 1 and direcciones_ataque[1] == -1, "Ataques alternan de izquierda a derecha (1) y derecha a izquierda (-1)")
+
+	# 5. Verificar inventario visible (4 ranuras) e inventario interno (16 ranuras, tecla I/Tab).
+	jugador.agregar_objeto("pocion", "Poción", 2, "consumible")
+	await pasos(2)
+	comprobar(interfaz.botones_mochila.size() == 16, "Inventario interno tiene 16 ranuras totales")
+	comprobar(interfaz.etiquetas_inventario[1].text == "Poción x2", "Inventario visible muestra Poción x2 en ranura 2")
+	await tecla(KEY_I)
+	await pasos(2)
+	comprobar(interfaz.inventario_abierto and interfaz.fondo_inventario.visible, "Tecla I abre el inventario interno")
+	comprobar(jugador.estado == jugador.Estado.BLOQUEADO, "Abrir inventario bloquea movimiento del jugador")
+	# Mover Poción de ranura 1 (barra rápida) a ranura 5 (mochila interna) mediante drag & drop.
+	var datos_arrastre: Variant = interfaz.botones_mochila[1]._get_drag_data(Vector2.ZERO)
+	comprobar(datos_arrastre is Dictionary and datos_arrastre["origen"] == 1, "Ranura con objeto inicia arrastre")
+	comprobar(interfaz.botones_mochila[5]._can_drop_data(Vector2.ZERO, datos_arrastre), "Ranura destino acepta arrastre")
+	interfaz.botones_mochila[5]._drop_data(Vector2.ZERO, datos_arrastre)
+	await pasos(2)
+	comprobar(interfaz.etiquetas_inventario[1].text == "—", "Ranura visible 1 queda libre tras arrastrar a mochila interna")
+	comprobar(interfaz.botones_mochila[5].text == "6. Poción x2", "Ranura interna 6 muestra Poción x2 tras soltar")
+	await tecla(KEY_I)
+	await pasos(2)
+	comprobar(not interfaz.inventario_abierto and jugador.estado == jugador.Estado.NORMAL, "Tecla I cierra inventario y desbloquea jugador")
+	jugador.quitar_objeto("pocion", 2)
+	await pasos(2)
+
+	# 5. Verificar recogida del Cáliz de Oro en inventario y entrega en altar.
 	jugador.global_position = cueva.origen.global_position + Vector3(0, 1.0, 1.4)
 	jugador.velocity = Vector3.ZERO
 	await pasos(4)
 	await tecla(KEY_E)
 	await pasos(2)
 	comprobar(jugador.tiene_objeto("caliz_oro"), "Cáliz de Oro agregado al inventario del jugador")
-	comprobar(interfaz.etiquetas_inventario[0].text == "Cáliz de Oro", "Inventario HUD muestra Cáliz de Oro")
+	comprobar(interfaz.etiquetas_inventario[1].text == "Cáliz de Oro", "Inventario HUD muestra Cáliz de Oro")
 
 	jugador.global_position = cueva.destino.global_position + Vector3(0, 1.0, 1.4)
 	jugador.velocity = Vector3.ZERO
@@ -85,7 +120,7 @@ func _ejecutar() -> void:
 	await tecla(KEY_E)
 	await pasos(100)
 	comprobar(not jugador.tiene_objeto("caliz_oro"), "Cáliz de Oro se retira del inventario al entregar")
-	comprobar(interfaz.etiquetas_inventario[0].text == "—", "Inventario HUD queda vacío tras entrega")
+	comprobar(interfaz.etiquetas_inventario[1].text == "—", "Inventario HUD queda vacío en ranura 2 tras entrega")
 	comprobar(cueva.estado == cueva.Estado.VICTORIA, "Entrega del Cáliz completa el nivel con VICTORIA")
 
 	# 5. Verificar derrota al llegar a 0 de vida.

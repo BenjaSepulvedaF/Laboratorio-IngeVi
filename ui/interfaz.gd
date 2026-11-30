@@ -3,12 +3,16 @@ extends CanvasLayer
 signal jugar_solicitado
 signal reinicio_solicitado
 signal pausa_solicitada
+signal inventario_alternado(abierto: bool)
+signal ranura_intercambio_solicitado(desde: int, hasta: int)
 
 const SONIDO_CLICK = preload("res://assets/audio/click_menu.wav")
 const SONIDO_PAUSA = preload("res://assets/audio/pausa.wav")
 const SONIDO_VICTORIA = preload("res://assets/audio/victoria.wav")
 const BARRA_VIDA = preload("res://ui/barra_vida.gd")
+const RANURA_INVENTARIO = preload("res://ui/ranura_inventario.gd")
 const RANURAS_INVENTARIO := 4
+const RANURAS_TOTALES := 16
 
 var fondo: ColorRect
 var titulo: Label
@@ -25,6 +29,12 @@ var contenedor_inventario: VBoxContainer
 var ranuras_inventario: Array[PanelContainer] = []
 var estilos_ranuras: Array[StyleBoxFlat] = []
 var etiquetas_inventario: Array[Label] = []
+var fondo_inventario: ColorRect
+var estilo_panel_inventario: StyleBoxFlat
+var botones_mochila: Array[Button] = []
+var inventario_abierto := false
+var ranura_seleccionada := -1
+var ultimo_inventario: Array[Dictionary] = []
 var estilos_panel: StyleBoxFlat
 var tema_actual := "volcan"
 var menu_actual := "INICIO"
@@ -101,6 +111,7 @@ func _construir() -> void:
 	columna.add_child(ayuda_controles)
 	_actualizar_ayudas()
 	Dispositivo.cambiado.connect(func(_mando): _actualizar_ayudas())
+	_construir_inventario_interno()
 	fondo = ColorRect.new()
 	fondo.color = Color(0.025, 0.018, 0.025, 0.82)
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -150,7 +161,7 @@ func _construir_inventario(padre: Control) -> void:
 	contenedor_inventario.add_theme_constant_override("separation", 4)
 	contenedor_inventario.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	padre.add_child(contenedor_inventario)
-	var etiqueta := _texto("INVENTARIO", 12, Color(0.82, 0.8, 0.75))
+	var etiqueta := _texto("INVENTARIO  [I / Tab]", 12, Color(0.82, 0.8, 0.75))
 	contenedor_inventario.add_child(etiqueta)
 	var fila := HBoxContainer.new()
 	fila.add_theme_constant_override("separation", 8)
@@ -180,6 +191,129 @@ func _construir_inventario(padre: Control) -> void:
 		etiquetas_inventario.append(texto_ranura)
 
 
+func _construir_inventario_interno() -> void:
+	fondo_inventario = ColorRect.new()
+	fondo_inventario.color = Color(0.02, 0.02, 0.03, 0.72)
+	fondo_inventario.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fondo_inventario.visible = false
+	add_child(fondo_inventario)
+
+	var centro := CenterContainer.new()
+	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fondo_inventario.add_child(centro)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(580, 0)
+	estilo_panel_inventario = StyleBoxFlat.new()
+	estilo_panel_inventario.bg_color = Color(0.08, 0.08, 0.1, 0.97)
+	estilo_panel_inventario.border_color = Color(0.52, 0.56, 0.62, 0.9)
+	estilo_panel_inventario.set_border_width_all(2)
+	estilo_panel_inventario.set_corner_radius_all(12)
+	estilo_panel_inventario.content_margin_left = 28
+	estilo_panel_inventario.content_margin_right = 28
+	estilo_panel_inventario.content_margin_top = 24
+	estilo_panel_inventario.content_margin_bottom = 24
+	panel.add_theme_stylebox_override("panel", estilo_panel_inventario)
+	centro.add_child(panel)
+
+	var caja := VBoxContainer.new()
+	caja.add_theme_constant_override("separation", 12)
+	panel.add_child(caja)
+
+	var titulo_inv := _texto("MOCHILA DE AVENTURERO", 22, Color(1.0, 0.94, 0.82))
+	titulo_inv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caja.add_child(titulo_inv)
+
+	var subtitulo_inv := _texto("Arrastra un objeto a otra ranura o haz clic en dos para intercambiar.", 13, Color(0.75, 0.76, 0.8))
+	subtitulo_inv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caja.add_child(subtitulo_inv)
+
+	caja.add_child(_texto("BARRA RÁPIDA (VISIBLE EN HUD)", 12, Color(0.92, 0.78, 0.42)))
+	var fila_rapida := HBoxContainer.new()
+	fila_rapida.add_theme_constant_override("separation", 8)
+	fila_rapida.alignment = BoxContainer.ALIGNMENT_CENTER
+	caja.add_child(fila_rapida)
+	for i in range(RANURAS_INVENTARIO):
+		fila_rapida.add_child(_crear_boton_ranura(i))
+
+	caja.add_child(_texto("INVENTARIO INTERNO (12 RANURAS)", 12, Color(0.74, 0.78, 0.86)))
+	var grilla := GridContainer.new()
+	grilla.columns = 4
+	grilla.add_theme_constant_override("h_separation", 8)
+	grilla.add_theme_constant_override("v_separation", 8)
+	grilla.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	caja.add_child(grilla)
+	for i in range(RANURAS_INVENTARIO, RANURAS_TOTALES):
+		grilla.add_child(_crear_boton_ranura(i))
+
+	var cerrar := Button.new()
+	cerrar.text = "Cerrar [I / Tab]"
+	cerrar.custom_minimum_size = Vector2(0, 40)
+	cerrar.pressed.connect(func(): cerrar_inventario(true))
+	caja.add_child(cerrar)
+
+
+func _crear_boton_ranura(indice: int) -> Button:
+	var boton: Button = RANURA_INVENTARIO.new()
+	boton.configurar(indice)
+	boton.pulsada.connect(_al_pulsar_ranura)
+	boton.soltada_en_ranura.connect(_al_soltar_ranura)
+	botones_mochila.append(boton)
+	return boton
+
+
+func _al_soltar_ranura(desde: int, hasta: int) -> void:
+	ranura_seleccionada = -1
+	ranura_intercambio_solicitado.emit(desde, hasta)
+	if desde >= 0 and desde < botones_mochila.size():
+		botones_mochila[desde].animar_llegada()
+	if hasta >= 0 and hasta < botones_mochila.size():
+		botones_mochila[hasta].animar_llegada()
+
+
+func _al_pulsar_ranura(indice: int) -> void:
+	if ranura_seleccionada == -1:
+		ranura_seleccionada = indice
+	elif ranura_seleccionada == indice:
+		ranura_seleccionada = -1
+	else:
+		var origen := ranura_seleccionada
+		ranura_seleccionada = -1
+		ranura_intercambio_solicitado.emit(origen, indice)
+		if origen >= 0 and origen < botones_mochila.size():
+			botones_mochila[origen].animar_llegada()
+		if indice >= 0 and indice < botones_mochila.size():
+			botones_mochila[indice].animar_llegada()
+	_refrescar_mochila()
+
+
+func alternar_inventario() -> void:
+	if inventario_abierto:
+		cerrar_inventario(true)
+	else:
+		abrir_inventario()
+
+
+func abrir_inventario() -> void:
+	if inventario_abierto or fondo.visible:
+		return
+	inventario_abierto = true
+	ranura_seleccionada = -1
+	fondo_inventario.show()
+	_refrescar_mochila()
+	inventario_alternado.emit(true)
+
+
+func cerrar_inventario(notificar: bool = true) -> void:
+	if not inventario_abierto:
+		return
+	inventario_abierto = false
+	ranura_seleccionada = -1
+	fondo_inventario.hide()
+	if notificar:
+		inventario_alternado.emit(false)
+
+
 func configurar_nivel(tema: String) -> void:
 	tema_actual = tema
 	if tema == "vestibulo":
@@ -196,6 +330,7 @@ func configurar_nivel(tema: String) -> void:
 		acento_menu.text = "M A Z M O R R A   S U B T E R R Á N E A"
 		acento_menu.add_theme_color_override("font_color", Color(0.85, 0.72, 0.38))
 		estilos_panel.border_color = Color(0.52, 0.56, 0.62, 0.9)
+		estilo_panel_inventario.border_color = Color(0.52, 0.56, 0.62, 0.9)
 		for estilo in estilos_ranuras:
 			estilo.bg_color = Color(0.11, 0.12, 0.14, 0.9)
 			estilo.border_color = Color(0.46, 0.49, 0.54, 0.9)
@@ -208,6 +343,7 @@ func configurar_nivel(tema: String) -> void:
 		acento_menu.text = "P A R K O U R   V O L C Á N I C O"
 		acento_menu.add_theme_color_override("font_color", Color(1, 0.66, 0.3))
 		estilos_panel.border_color = Color(0.8, 0.38, 0.16, 0.8)
+		estilo_panel_inventario.border_color = Color(0.8, 0.38, 0.16, 0.8)
 
 
 func actualizar_vida(actual: int, maximo: int, delta_vida: int = 0) -> void:
@@ -215,12 +351,13 @@ func actualizar_vida(actual: int, maximo: int, delta_vida: int = 0) -> void:
 
 
 func actualizar_inventario(objetos: Array[Dictionary]) -> void:
+	ultimo_inventario = objetos.duplicate(true)
 	for i in range(RANURAS_INVENTARIO):
 		var ranura := ranuras_inventario[i]
 		var estilo := estilos_ranuras[i]
 		var etiqueta := etiquetas_inventario[i]
-		if i < objetos.size():
-			var item: Dictionary = objetos[i]
+		var item: Dictionary = objetos[i] if i < objetos.size() else {}
+		if not item.is_empty():
 			var cantidad := int(item.get("cantidad", 1))
 			var nombre := str(item.get("nombre", "Objeto"))
 			etiqueta.text = nombre if cantidad == 1 else "%s x%d" % [nombre, cantidad]
@@ -234,17 +371,26 @@ func actualizar_inventario(objetos: Array[Dictionary]) -> void:
 			etiqueta.text = "—"
 			etiqueta.add_theme_color_override("font_color", Color(0.55, 0.55, 0.58))
 			estilo.border_color = Color(0.46, 0.49, 0.54, 0.9) if tema_actual == "cueva" else Color(0.42, 0.4, 0.45, 0.8)
+	_refrescar_mochila()
+
+
+func _refrescar_mochila() -> void:
+	for i in range(botones_mochila.size()):
+		var boton := botones_mochila[i]
+		var item: Dictionary = ultimo_inventario[i] if i < ultimo_inventario.size() else {}
+		boton.actualizar(item, i == ranura_seleccionada)
 
 
 # Los textos de ayuda muestran solo los botones del dispositivo en uso.
 func _actualizar_ayudas() -> void:
 	ayuda_borde.text = Dispositivo.texto("Espacio: subir · S: soltarse", "Botón A: subir · Abajo: soltarse")
 	ayuda_controles.text = Dispositivo.texto(
-		"WASD / Flechas: mover   ·   Espacio: saltar   ·   Shift: agacharse   ·   E: interactuar   ·   V: cámara   ·   Esc: pausa",
-		"Stick izq.: mover   ·   Stick der.: cámara   ·   A: saltar   ·   B: agacharse   ·   X: interactuar   ·   Y: vista   ·   Start: pausa")
+		"WASD / Flechas: mover   ·   Espacio: saltar   ·   Shift: agacharse   ·   E: interactuar   ·   I/Tab: inventario   ·   V: cámara   ·   Esc: pausa",
+		"Stick izq.: mover   ·   Stick der.: cámara   ·   A: saltar   ·   B: agacharse   ·   X: interactuar   ·   Select: inventario   ·   Y: vista   ·   Start: pausa")
 
 
 func mostrar_menu(estado: String) -> void:
+	cerrar_inventario(false)
 	menu_actual = estado
 	fondo.show()
 	hud.hide()
@@ -315,6 +461,12 @@ func _principal() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pausa"):
-		pausa_solicitada.emit()
+	if event.is_action_pressed("abrir_inventario") and not fondo.visible:
+		alternar_inventario()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("pausa"):
+		if inventario_abierto:
+			cerrar_inventario(true)
+		else:
+			pausa_solicitada.emit()
 		get_viewport().set_input_as_handled()
