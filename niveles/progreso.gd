@@ -21,7 +21,7 @@ signal cronometro_cambiado(activo: bool)
 
 const NIVELES := [
 	{"id": "volcan", "nombre": "El corazón del volcán", "orbe": "Orbe del volcán"},
-	# {"id": "cueva", "nombre": "La cueva", "orbe": "Orbe de la cueva"},
+	{"id": "cueva", "nombre": "La Cueva del Cáliz", "orbe": "Cáliz de Oro"},
 ]
 
 var entregados: Array[String] = []

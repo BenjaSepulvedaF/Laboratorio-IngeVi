@@ -5,6 +5,10 @@ extends "res://tests/test_recorrido.gd"
 # sin cambiar velocidades, con colisiones y zonas de viento habilitadas.
 func _ejecutar() -> void:
 	seed(22062026)
+	# Este viaje recorre el volcán; el Cáliz de la cueva se da por colocado para
+	# que el orbe del volcán sea la última reliquia y termine en victoria.
+	progreso().reiniciar()
+	progreso().entregar("cueva")
 	await cargar()
 	await pasos(8)
 	var apoyos := ruta_completa()

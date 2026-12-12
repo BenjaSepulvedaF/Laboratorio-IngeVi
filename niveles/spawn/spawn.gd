@@ -12,12 +12,17 @@ const ORBE_LLEVADO := &"volcan_orbe_llevado"
 
 func _ready() -> void:
 	# El vestíbulo no tiene menú de inicio ni derrota: solo pausa y victoria.
+	interfaz.configurar_nivel("vestibulo")
 	interfaz.cerrar_menu()
 	interfaz.pausa_solicitada.connect(_alternar_pausa)
 	interfaz.jugar_solicitado.connect(_reanudar)
 	interfaz.reinicio_solicitado.connect(_jugar_de_nuevo)
 	jugador.agarre_cambiado.connect(interfaz.mostrar_agarre)
 	monumento.entrega_terminada.connect(_on_entrega_terminada)
+	interfaz.inventario_alternado.connect(_al_alternar_inventario)
+	interfaz.ranura_intercambio_solicitado.connect(jugador.intercambiar_ranuras)
+	jugador.inventario_cambiado.connect(interfaz.actualizar_inventario)
+	interfaz.actualizar_inventario(jugador.inventario)
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	# Si se llegó por una puerta cargando un orbe, el jugador lo sigue llevando.
 	# La marca se consume aquí para que no reaparezca al recargar el vestíbulo.
@@ -67,3 +72,12 @@ func _jugar_de_nuevo() -> void:
 	Progreso.reiniciar()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+func _al_alternar_inventario(abierto: bool) -> void:
+	if abierto:
+		jugador.bloquear()
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	else:
+		jugador.desbloquear()
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)

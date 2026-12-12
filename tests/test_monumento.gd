@@ -36,7 +36,7 @@ func _ejecutar() -> void:
 	comprobar(current_scene.scene_file_path == VESTIBULO, "El portal Inicio lleva al vestíbulo")
 	jugador = current_scene.jugador
 	comprobar(jugador.orbe_id == "volcan" and jugador.visual.orbe_espalda.visible, "El orbe cruza el portal")
-	comprobar(current_scene.interfaz.objetivo.text.begins_with("Coloca el orbe"), "Objetivo: colocarlo en el monumento")
+	comprobar(current_scene.interfaz.objetivo.text.begins_with("Coloca la reliquia"), "Objetivo: colocarlo en el monumento")
 	comprobar(not has_meta(ORBE_LLEVADO), "La marca del orbe se consume al llegar")
 
 	# El monumento tiene un pedestal por nivel, vacío al principio.
@@ -45,14 +45,23 @@ func _ejecutar() -> void:
 	var orbe_pedestal: Node3D = vestibulo.monumento.pedestales["volcan"].orbe
 	comprobar(not orbe_pedestal.visible, "El pedestal empieza vacío")
 
-	# Colocar el orbe: animación, luego victoria (el volcán es el último nivel).
+	# Colocar el orbe del volcán: animación; aún falta el Cáliz de la cueva.
 	await junto_al_pedestal(vestibulo, "volcan")
 	comprobar(vestibulo.monumento.pedestales["volcan"].etiqueta.text.begins_with("[E]"), "El pedestal ofrece colocar el orbe")
 	await tecla(KEY_E)
 	comprobar(jugador.estado == jugador.Estado.BLOQUEADO and jugador.orbe_id == "", "El orbe sale de la espalda")
 	await pasos(150)
 	comprobar(progreso().entregado("volcan") and orbe_pedestal.visible, "El orbe queda en su pedestal")
-	comprobar(paused and vestibulo.interfaz.menu_actual == "VICTORIA", "Colocar el último orbe es la victoria")
+	comprobar(not paused and jugador.estado == jugador.Estado.NORMAL and vestibulo.interfaz.objetivo.text.contains("Falta"), "Con una sola reliquia no se gana: sigue el juego")
+
+	# Llega el Cáliz de la cueva: colocar la última reliquia es la victoria.
+	vestibulo = await ir_al_vestibulo("cueva")
+	comprobar(jugador.orbe_id == "cueva", "El Cáliz cruza el portal")
+	await junto_al_pedestal(vestibulo, "cueva")
+	await tecla(KEY_E)
+	await pasos(150)
+	comprobar(progreso().completo() and vestibulo.monumento.pedestales["volcan"].orbe.visible and vestibulo.monumento.pedestales["cueva"].orbe.visible, "Las dos reliquias quedan en el monumento")
+	comprobar(paused and vestibulo.interfaz.menu_actual == "VICTORIA", "Colocar la última reliquia es la victoria")
 	comprobar(vestibulo.interfaz.boton_principal.text == "Jugar de nuevo", "La victoria ofrece jugar de nuevo")
 	await tecla(KEY_ESCAPE)
 	comprobar(paused and vestibulo.interfaz.menu_actual == "VICTORIA", "Esc no cierra la victoria")
@@ -179,6 +188,7 @@ func _ejecutar() -> void:
 
 	# La victoria muestra el tiempo final.
 	progreso().reiniciar()
+	progreso().entregar("cueva") # el Cáliz ya está: el orbe del volcán es la última reliquia
 	progreso().iniciar_cronometro(true)
 	progreso().tiempo = 125.4
 	vestibulo = await ir_al_vestibulo("volcan")

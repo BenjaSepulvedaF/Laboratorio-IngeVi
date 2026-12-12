@@ -41,7 +41,7 @@ El repositorio cuenta con un archivo `.gitignore` configurado adecuadamente para
 1. **Inicio:** en el vestíbulo, cruza el portal **Parkour**. Aparece el título del nivel, **Capítulo I: El corazón del volcán**, con dos líneas de contexto. Mientras se muestra, el calor y el cronómetro esperan.
 2. Cruza los cuatro sectores, sube la **torre del orbe** y recoge el orbe de su cima con **E** (o **X** en mando).
 3. Vuelve por el mismo camino hasta la isla inicial y cruza el portal **Inicio**.
-4. **Final:** en el vestíbulo, coloca el orbe en su pedestal del **monumento** (E / X). Aparece **Orbe colocado**: es la victoria. **Jugar de nuevo** borra el progreso.
+4. **Final:** en el vestíbulo, coloca el orbe en su pedestal del **monumento** (E / X). Si el Cáliz de Oro de la cueva ya está colocado, aparece **Monumento completo**: es la victoria. Si no, el objetivo pide recuperar la otra reliquia. **Jugar de nuevo** borra el progreso.
 
 La lava es letal y el calor gasta tu resistencia: si se acaba, el intento termina (**Reintentar** o **Volver al vestíbulo**).
 
@@ -55,7 +55,7 @@ La lava es letal y el calor gasta tu resistencia: si se acaba, el intento termin
 
 Todos se actualizan por señales (patrón Observer), no consultando el estado cada frame. La pantalla de victoria muestra el tiempo final y el mejor tiempo de la sesión.
 
-**Monumento de los orbes:** cada nivel guarda un orbe, y el monumento tiene un pedestal por nivel. Colocar un orbe desbloquea el portal del nivel siguiente; colocar el del último nivel es la victoria. Por ahora el volcán es el único nivel, así que su orbe da la victoria. El cristal central del monumento brilla más con cada orbe colocado.
+**Monumento de los orbes:** cada nivel guarda un orbe, y el monumento tiene un pedestal por nivel. Hay dos niveles: el volcán (orbe del volcán) y la cueva (Cáliz de Oro), y se pueden jugar en cualquier orden. Colocar la segunda reliquia es la victoria. Un portal con `nivel_requerido` queda sellado hasta que se coloque la reliquia de ese nivel (los dos portales actuales están abiertos). El cristal central del monumento brilla más con cada orbe colocado.
 
 **Recorrido y curva de dificultad** (32 apoyos y una torre):
 
@@ -124,13 +124,14 @@ El proyecto se organiza **por funcionalidad**: cada pieza del juego tiene su pro
 
 - `niveles/progreso.gd` (autoload `Progreso`) tiene la lista de niveles en orden (`NIVELES`) y qué orbes se colocaron. **Para agregar un nivel:** sumarlo a `NIVELES`. El monumento crea su pedestal solo, y su portal en el vestíbulo debe tener `nivel_requerido` = id del nivel anterior para quedar sellado hasta entonces.
 - `niveles/spawn/spawn.gd` y `objetos/monumento/monumento.gd`: entrega de orbes y victoria en el vestíbulo.
+- `niveles/cueva/cueva.gd` coordina la cueva (mazmorra): inventario, espada de madera, trampas y el Cáliz de Oro, que se lleva por el portal Vestíbulo al monumento.
 - `niveles/mundo/partida.gd` coordina inicio, pausa y derrota del volcán. Es el único responsable de dónde está su orbe: en el pedestal, en la espalda o ya entregado.
 - `jugador/jugador.gd` controla movimiento, salto, viento, cámaras y los estados normal, colgado, escalando y bloqueado.
 - `jugador/personaje.gd` construye y anima el personaje articulado; `objetos/orbe/orbe.tscn` y `orbe.gd` comparten el aspecto y la animación del orbe.
 - `niveles/mundo/mundo.tscn` contiene los apoyos y sus colisiones editables. `paisaje.gd` construye decoración determinista y `lava.gdshader` anima la lava.
 - `niveles/mundo/parkour_generador.gd` coloca los apoyos del parkour de forma aleatoria al entrar al nivel. Cada apoyo queda al alcance del anterior y la dificultad sube por sector. Los parámetros de distancia, altura y giro están en el script; `semilla` fija un mapa concreto. Apoyo01-24 están en `mundo.tscn`; el descanso, el sector 4 (Apoyo25-32) y la torre se crean por código copiando apoyos existentes. También genera los tres desvíos (lista `desvios`): si uno no cabe desde su apoyo, lo intenta desde los vecinos, y nunca invade la decoración. El volcán decorativo (`Z_VOLCAN` en `paisaje.gd`) está calculado para que el circuito más largo no lo toque.
 - `objetos/plataforma_inestable/plataforma_inestable.gd` es un `RigidBody3D` congelado (`freeze`) mientras está estable. Al derrumbarse se descongela y su caída la calcula el motor de física (Jolt). Apoyo12, Apoyo16 y Apoyo21 en `mundo.tscn` usan este script. Si se agregan `assets/audio/crujido.wav` y `derrumbe.wav` (también .mp3 / .ogg), se usan automáticamente.
-- `jugador/salud.gd` (`Salud`) es un componente reutilizable: lleva la salud y avisa con las señales `cambiada` y `agotada`. No sabe qué causa el daño. En el volcán lo quema `niveles/mundo/calor.gd`, y `ui/barra_salud.gd` lo muestra en el HUD conectándose a esas señales (patrón Observer, sin consultar la salud cada frame).
+- `jugador/salud.gd` (`Salud`) es un componente reutilizable: lleva la salud y avisa con las señales `cambiada` y `agotada`. No sabe qué causa el daño. En el volcán lo quema `niveles/mundo/calor.gd`, y `ui/barra_salud.gd` lo muestra en el HUD conectándose a esas señales (patrón Observer, sin consultar la salud cada frame). La cueva usa el mismo componente para las trampas y caídas, y lo muestra con su barra de roca (`ui/barra_vida.gd`), conectada a las mismas señales.
 - `objetos/altar/altar.gd` comunica interacciones por proximidad; `ui/interfaz.gd` presenta los menús y las instrucciones.
 - `audio/musica.gd` (autoload `Musica`) mantiene la música entre escenas y la mezcla consigo misma al repetirse. Buses de audio: **SFX**, **Musica** y **Ambiente**.
 
@@ -151,8 +152,9 @@ godot --headless --path . --script res://tests/test_inestables.gd --fixed-fps 12
 godot --headless --path . --script res://tests/test_salud.gd --fixed-fps 120
 godot --headless --path . --script res://tests/test_cristales.gd --fixed-fps 120
 godot --headless --path . --script res://tests/test_monumento.gd --fixed-fps 120
+godot --headless --path . --script res://tests/test_cueva.gd --fixed-fps 120
 ```
 
-Las pruebas cubren transferencias del orbe, lava, reintentos, cámaras, pausa, entrega y victoria; caras y esquinas agarrables, obstrucciones, soltarse y ausencia de límite de tiempo; los 74 saltos individuales de ida/vuelta (incluida la torre); y un viaje continuo desde la aparición hasta la victoria en el monumento del vestíbulo, con viento y calor activos. En la prueba continua el jugador usa las acciones de movimiento y salto, sin teletransportes ni cambios artificiales de velocidad. `test_inestables` comprueba el temblor, la caída por física, la reaparición, el derrumbe estando colgado y las acciones con mando (botones y sticks). `test_monumento` comprueba el paso del orbe entre escenas, la entrega en el monumento, la victoria, jugar de nuevo, los portales sellados, el título del nivel, el cronómetro (incluida la pausa y el reintento) y que todas las flechas apunten bien, de ida y de vuelta.
+Las pruebas cubren transferencias del orbe, lava, reintentos, cámaras, pausa, entrega y victoria; caras y esquinas agarrables, obstrucciones, soltarse y ausencia de límite de tiempo; los 74 saltos individuales de ida/vuelta (incluida la torre); y un viaje continuo desde la aparición hasta la victoria en el monumento del vestíbulo, con viento y calor activos. En la prueba continua el jugador usa las acciones de movimiento y salto, sin teletransportes ni cambios artificiales de velocidad. `test_inestables` comprueba el temblor, la caída por física, la reaparición, el derrumbe estando colgado y las acciones con mando (botones y sticks). `test_monumento` comprueba el paso del orbe entre escenas, la entrega en el monumento, la victoria, jugar de nuevo, los portales sellados, el título del nivel, el cronómetro (incluida la pausa y el reintento) y que todas las flechas apunten bien, de ida y de vuelta. `test_cueva` comprueba los portales, la barra de roca conectada a Salud, la trampa, la espada, el inventario (incluido arrastrar y soltar), llevar el Cáliz al monumento y la derrota.
 
 `test_viaje` usa un mapa aleatorio y a veces falla porque el bot se demora en una plataforma inestable o falla un salto puntual. Si falla, vuelve a ejecutarla.
