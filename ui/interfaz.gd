@@ -586,6 +586,9 @@ func mostrar_menu(estado: String) -> void:
 			if causa_derrota == "calor":
 				titulo.text = "El calor te venció"
 				descripcion.text = "Tu resistencia se agotó.\nEl orbe ha vuelto a su pedestal."
+			elif causa_derrota == "guardian":
+				titulo.text = "Un guardián te derrotó"
+				descripcion.text = "El Cáliz de Oro ha vuelto a su pedestal.\nEl siguiente intento comienza desde la entrada."
 			elif es_cueva:
 				titulo.text = "Has caído"
 				descripcion.text = "El Cáliz de Oro ha vuelto a su pedestal.\nEl siguiente intento comienza desde la entrada."

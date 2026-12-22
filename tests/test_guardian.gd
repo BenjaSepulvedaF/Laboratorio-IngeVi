@@ -1,7 +1,10 @@
 extends SceneTree
 
 # Pruebas del guardián de la cueva (LAB 5): máquina de estados con OnEnter/OnExit,
-# navegación sobre la malla horneada y patrulla autónoma rodeando los pilares.
+# navegación sobre la malla horneada, patrulla autónoma rodeando los pilares,
+# percepción (rango, cono, línea de visión, sigilo), el ciclo
+# Patrullar -> Alerta -> Perseguir -> Atacar -> Buscar -> Patrullar y el combate
+# en los dos sentidos (golpe con aviso del guardián y espada del jugador).
 
 const CUEVA := "res://niveles/cueva/cueva.tscn"
 const PILARES := [Vector2(-5.5, 8), Vector2(5.5, 8), Vector2(-5.5, -6), Vector2(5.5, -6)]
@@ -67,6 +70,11 @@ func _ejecutar() -> void:
 	quieto.queue_free()
 	await pasos(2)
 
+	# Durante la prueba de patrulla nadie debe ver al jugador (aparece cerca de la ruta 1).
+	for g in guardianes:
+		g.rango_vision = 0.0
+		g.rango_cercania = 0.0
+
 	# Patrulla autónoma: en 30 s cada guardián recorre su ruta completa sin que el
 	# jugador haga nada, rodeando los pilares (nunca los atraviesa ni sale de la sala).
 	var llegadas := {}
@@ -102,6 +110,228 @@ func _ejecutar() -> void:
 	var camino := NavigationServer3D.map_get_path(region.get_navigation_map(), Vector3(-5.5, 0, 11), Vector3(-5.5, 0, 1), true)
 	comprobar(camino.size() > 2, "El camino de navegación rodea el pilar (%d puntos)" % camino.size())
 
+	for g in guardianes:
+		g.rango_vision = 10.0
+		g.rango_cercania = 2.5
+	await _probar_percepcion(cueva, guardianes)
+	await _probar_persecucion(cueva, guardianes)
+
 	print("PRUEBA GUARDIÁN: %d comprobaciones; %d fallos" % [comprobaciones, fallos])
 	paused = false
 	quit(1 if fallos else 0)
+
+
+func _colocar(guardian: Node3D, posicion: Vector3, angulo := 0.0) -> void:
+	guardian.global_position = posicion
+	guardian.rotation.y = angulo # 0 = mira hacia -z
+	guardian.velocity = Vector3.ZERO
+
+
+func _ve(guardian, jugador: CharacterBody3D, posicion: Vector3, agachado := false) -> bool:
+	jugador.global_position = posicion
+	jugador.agachado = agachado
+	return guardian.puede_ver_jugador()
+
+
+# Percepción pura: se congelan guardianes y jugador y se consulta puede_ver_jugador().
+func _probar_percepcion(cueva: Node, guardianes: Array) -> void:
+	var jugador := cueva.get_node("Jugador") as CharacterBody3D
+	var g = guardianes[0]
+	for otro in guardianes:
+		otro.set_physics_process(false)
+	jugador.set_physics_process(false)
+	_colocar(g, Vector3(0, 0, 0))
+	comprobar(_ve(g, jugador, Vector3(0, 1, -6)), "Ve al jugador de frente a 6 m")
+	comprobar(not _ve(g, jugador, Vector3(0, 1, -12)), "No lo ve fuera del rango (12 m > 10 m)")
+	comprobar(not _ve(g, jugador, Vector3(6, 1, 0)), "No lo ve fuera del cono de visión (a 90° del frente)")
+	comprobar(_ve(g, jugador, Vector3(2.5, 1, -5)), "Lo ve dentro del cono (a 27° del frente)")
+	comprobar(_ve(g, jugador, Vector3(0, 1, 2)), "Lo nota muy cerca aunque esté a su espalda")
+	comprobar(not _ve(g, jugador, Vector3(0, 1, 5)), "No lo ve a su espalda si está lejos")
+	comprobar(not _ve(g, jugador, Vector3(0, 1, -7), true), "Agachado a 7 m pasa desapercibido (sigilo)")
+	comprobar(_ve(g, jugador, Vector3(0, 1, -7), false), "De pie a 7 m sí lo ve")
+	# Línea de visión: el Pilar3 (x -5.5, z -6) queda entre ambos.
+	_colocar(g, Vector3(-5.5, 0, -1))
+	comprobar(not _ve(g, jugador, Vector3(-5.5, 1, -10)), "Un pilar en medio tapa la vista (raycast)")
+	_colocar(g, Vector3(-3.5, 0, -1))
+	comprobar(_ve(g, jugador, Vector3(-3.5, 1, -10)), "Sin el pilar en medio, a la misma distancia, sí lo ve")
+	comprobar(g.ultima_posicion_vista.distance_to(Vector3(-3.5, 1, -10)) < 0.01, "Recuerda dónde lo vio por última vez")
+	jugador.salud.agotada_ya = true
+	comprobar(not _ve(g, jugador, Vector3(-3.5, 1, -6)), "Si el jugador ya perdió, deja de verlo")
+	jugador.salud.agotada_ya = false
+	jugador.agachado = false
+	jugador.set_physics_process(true)
+	for otro in guardianes:
+		otro.set_physics_process(true)
+
+
+# Ciclo completo con física: detecta, avisa, persigue, lo pierde, busca y vuelve.
+func _probar_persecucion(cueva: Node, guardianes: Array) -> void:
+	var jugador := cueva.get_node("Jugador") as CharacterBody3D
+	var g = guardianes[0]
+	# El otro guardián se aparta para no interferir.
+	guardianes[1].process_mode = Node.PROCESS_MODE_DISABLED
+	g.maquina.cambiar_a("Patrullar")
+	_colocar(g, Vector3(0, 0, 0))
+	jugador.global_position = Vector3(0, 1, -7)
+	jugador.velocity = Vector3.ZERO
+	var transiciones: Array[String] = []
+	g.maquina.estado_cambiado.connect(func(_de: String, a: String): transiciones.append(a))
+	var detectado := [0]
+	g.jugador_detectado.connect(func(_g): detectado[0] += 1)
+
+	await physics_frame
+	await physics_frame
+	comprobar(g.maquina.nombre_actual() == "Alerta", "Al verlo pasa de Patrullar a Alerta (%s)" % g.maquina.nombre_actual())
+	comprobar(g.exclamacion.visible, "En alerta muestra el \"!\" sobre la cabeza")
+	comprobar(detectado[0] == 1, "Emite jugador_detectado una vez")
+	var material := g.ojos.get_surface_override_material(0) as StandardMaterial3D
+	comprobar(material.emission.is_equal_approx(g.COLOR_OJOS_ALERTA), "En alerta los ojos se ponen amarillos")
+	var desplazamiento_alerta := 0.0
+	var inicio: Vector3 = g.global_position
+	for i in range(int(0.5 * Engine.physics_ticks_per_second)):
+		await physics_frame
+		desplazamiento_alerta = maxf(desplazamiento_alerta, g.global_position.distance_to(inicio))
+	comprobar(g.maquina.nombre_actual() == "Alerta" and desplazamiento_alerta < 0.2, "Durante la alerta se queda quieto dándole tiempo al jugador")
+	for i in range(int(0.4 * Engine.physics_ticks_per_second)):
+		await physics_frame
+	comprobar(g.maquina.nombre_actual() == "Perseguir", "Pasada la alerta lo persigue (%s)" % g.maquina.nombre_actual())
+	comprobar(not g.exclamacion.visible, "Al salir de Alerta se oculta el \"!\" (OnExit)")
+	comprobar(material.emission.is_equal_approx(g.COLOR_OJOS_PERSECUCION), "Persiguiendo los ojos se ponen rojos")
+
+	var rapidez_maxima := 0.0
+	var minima := INF
+	for i in range(3 * Engine.physics_ticks_per_second):
+		await physics_frame
+		rapidez_maxima = maxf(rapidez_maxima, Vector2(g.velocity.x, g.velocity.z).length())
+		minima = minf(minima, g.distancia_al_jugador())
+	comprobar(minima <= g.distancia_ataque + 0.05, "Alcanza al jugador quieto (llega a %.2f m)" % minima)
+	comprobar(minima > 0.8, "No se mete dentro del jugador (%.2f m)" % minima)
+	comprobar(transiciones.has("Atacar"), "Al alcanzarlo pasa a Atacar")
+	comprobar(jugador.salud.actual < jugador.salud.maximo, "El ataque le quita vida al jugador (%.0f)" % jugador.salud.actual)
+	comprobar(rapidez_maxima <= g.velocidad_persecucion + 0.05 and rapidez_maxima < jugador.SPEED,
+			"Es más lento que el jugador: se le puede escapar (%.2f m/s)" % rapidez_maxima)
+
+	# El jugador "escapa": desaparece de su vista (lejos, cerca de la entrada).
+	var vista: Vector3 = g.ultima_posicion_vista
+	jugador.global_position = Vector3(0, 1, 20)
+	jugador.velocity = Vector3.ZERO
+	var llego_a_buscar := false
+	var t := 0
+	while g.maquina.nombre_actual() != "Patrullar" and t < 12 * Engine.physics_ticks_per_second:
+		await physics_frame
+		t += 1
+		if g.maquina.nombre_actual() == "Buscar" and Vector2(g.global_position.x - vista.x, g.global_position.z - vista.z).length() < 1.5:
+			llego_a_buscar = true
+	var segundos := float(t) / Engine.physics_ticks_per_second
+	comprobar(transiciones.has("Buscar"), "Al perderlo de vista pasa a Buscar")
+	comprobar(llego_a_buscar, "Busca en el último lugar donde lo vio")
+	comprobar(g.maquina.nombre_actual() == "Patrullar", "Si no lo encuentra vuelve a patrullar (%.1f s)" % segundos)
+	comprobar(segundos > g.memoria + g.tiempo_busqueda - 0.2, "No se rinde de inmediato: recuerda y busca antes de volver (%.1f s)" % segundos)
+	comprobar(transiciones.slice(0, 3) == ["Alerta", "Perseguir", "Atacar"] and transiciones.slice(-2) == ["Buscar", "Patrullar"],
+			"Ciclo completo de estados: %s" % str(transiciones))
+	jugador.salud.llenar()
+	await _probar_ataque_guardian(cueva, g)
+	await _probar_espada(cueva, g)
+	await _probar_derrota(cueva, g)
+
+
+func _segundos(s: float) -> void:
+	for i in range(int(s * Engine.physics_ticks_per_second)):
+		await physics_frame
+
+
+# Ataque del guardián: aviso visible, daño solo en el golpe y se puede esquivar.
+func _probar_ataque_guardian(cueva: Node, g) -> void:
+	var jugador := cueva.get_node("Jugador") as CharacterBody3D
+	var atacar = g.maquina.get_node("Atacar")
+	var golpes: Array[bool] = []
+	atacar.golpe_lanzado.connect(func(acerto: bool): golpes.append(acerto))
+	jugador.set_physics_process(false) # quieto: solo importa dónde está
+	_colocar(g, Vector3(0, 0, 0))
+	jugador.global_position = Vector3(0, 1, -1.3)
+	g.maquina.cambiar_a("Buscar")
+	g.maquina.cambiar_a("Atacar")
+	var vida: float = jugador.salud.actual
+	await _segundos(g.tiempo_anticipacion * 0.8)
+	comprobar(g.brazo_der.rotation_degrees.x > 90.0, "Antes de golpear levanta los brazos (aviso: %.0f°)" % g.brazo_der.rotation_degrees.x)
+	comprobar(jugador.salud.actual == vida and golpes.is_empty(), "Durante el aviso todavía no hace daño")
+	await _segundos(g.tiempo_anticipacion * 0.4)
+	comprobar(golpes == [true], "El golpe alcanza al jugador que no se movió")
+	comprobar(is_equal_approx(jugador.salud.actual, vida - g.dano_ataque), "El golpe quita %.0f de vida (%.0f -> %.0f)" % [g.dano_ataque, vida, jugador.salud.actual])
+	# Casi al final de la recuperación (después vuelve a atacar si sigue cerca).
+	await _segundos(0.14 + g.tiempo_recuperacion * 0.85)
+	comprobar(g.maquina.get_node("Atacar").fase == 2 and g.brazo_der.rotation_degrees.x < 20.0,
+			"Tras el golpe queda expuesto bajando los brazos (%.0f°)" % g.brazo_der.rotation_degrees.x)
+
+	# Esquivar: alejarse durante el aviso hace que el golpe falle.
+	golpes.clear()
+	jugador.global_position = Vector3(0, 1, -1.3)
+	g.maquina.cambiar_a("Buscar")
+	g.maquina.cambiar_a("Atacar")
+	vida = jugador.salud.actual
+	await _segundos(g.tiempo_anticipacion * 0.5)
+	jugador.global_position = Vector3(0, 1, -4)
+	await _segundos(g.tiempo_anticipacion * 0.7)
+	comprobar(golpes == [false], "Si el jugador se aleja durante el aviso, el golpe falla")
+	comprobar(jugador.salud.actual == vida, "Esquivar no cuesta vida")
+	jugador.set_physics_process(true)
+	jugador.salud.llenar()
+
+
+# Espada del jugador: daña solo a lo que tiene delante y al alcance.
+func _probar_espada(cueva: Node, g) -> void:
+	var jugador := cueva.get_node("Jugador") as CharacterBody3D
+	g.set_physics_process(false) # el guardián se queda quieto para medir
+	g.maquina.cambiar_a("Patrullar")
+	jugador.global_position = Vector3(0, 1, 0)
+	jugador.rotation.y = 0.0 # mira hacia -z
+	jugador.velocity = Vector3.ZERO
+	var conectados: Array = []
+	var destello := [false]
+	jugador.golpe_conectado.connect(func(o):
+		conectados.append(o)
+		destello[0] = g.get_node("Visual/Torso").material_overlay != null)
+	var vida: float = g.salud.actual
+
+	_colocar(g, Vector3(0, 0, -1.5), PI)
+	comprobar(jugador.atacar(), "El jugador puede atacar con la espada equipada")
+	await _segundos(0.35)
+	comprobar(conectados == [g], "La espada alcanza al guardián que tiene delante")
+	comprobar(is_equal_approx(g.salud.actual, vida - jugador.DANO_ESPADA), "El espadazo le quita %.0f de vida (%.0f -> %.0f)" % [jugador.DANO_ESPADA, vida, g.salud.actual])
+	comprobar(destello[0], "Al recibir el golpe el guardián destella")
+	comprobar(g.empuje.z < -1.0, "El golpe lo empuja hacia atrás (lejos del jugador)")
+	comprobar(g.maquina.nombre_actual() == "Perseguir", "Si lo golpean patrullando, se gira a perseguir al agresor")
+	comprobar(g.get_node("Visual/Torso").material_overlay == null, "El destello dura solo un instante")
+
+	vida = g.salud.actual
+	_colocar(g, Vector3(0, 0, 1.5))
+	jugador.atacar()
+	await _segundos(0.35)
+	comprobar(g.salud.actual == vida, "La espada no alcanza al guardián que está a la espalda")
+	_colocar(g, Vector3(0, 0, -4))
+	jugador.atacar()
+	await _segundos(0.35)
+	comprobar(g.salud.actual == vida, "La espada no alcanza al guardián que está lejos")
+
+	# El empuje lo mueve de verdad al recibir el golpe.
+	_colocar(g, Vector3(0, 0, -1.5), PI)
+	g.set_physics_process(true)
+	jugador.atacar()
+	await _segundos(0.35)
+	comprobar(g.global_position.z < -1.6, "Retrocede al recibir el espadazo (z = %.2f)" % g.global_position.z)
+	comprobar(g.salud.actual < vida, "Los espadazos se acumulan en su Salud (%.0f/%.0f)" % [g.salud.actual, g.salud.maximo])
+
+
+# Si el guardián deja al jugador sin vida, la cueva muestra la derrota con su causa.
+func _probar_derrota(cueva: Node, g) -> void:
+	var jugador := cueva.get_node("Jugador") as CharacterBody3D
+	jugador.set_physics_process(false)
+	jugador.salud.danar(jugador.salud.actual - 10.0)
+	_colocar(g, Vector3(0, 0, 0))
+	jugador.global_position = Vector3(0, 1, -1.3)
+	g.maquina.cambiar_a("Buscar")
+	g.maquina.cambiar_a("Atacar")
+	await _segundos(g.tiempo_anticipacion + 0.3)
+	comprobar(jugador.salud.agotada_ya, "El golpe del guardián puede derrotar al jugador")
+	comprobar(cueva.interfaz.titulo.text == "Un guardián te derrotó", "La derrota dice quién lo venció (%s)" % cueva.interfaz.titulo.text)
+	comprobar(not g.puede_ver_jugador(), "Con el jugador derrotado, el guardián deja de verlo")

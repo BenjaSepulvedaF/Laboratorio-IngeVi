@@ -4,6 +4,8 @@ signal caida
 signal agarre_cambiado(activo: bool)
 signal inventario_cambiado(objetos: Array[Dictionary])
 signal ataque_realizado(direccion: int)
+## La espada alcanzó a un enemigo (sonido de impacto, pruebas).
+signal golpe_conectado(objetivo: Node3D)
 
 enum Estado { NORMAL, COLGADO, ESCALANDO, BLOQUEADO }
 const SPEED := 5.0
@@ -34,6 +36,11 @@ const MASCARA_BORDES := 2
 const VELOCIDAD_ATERRIZAJE_AUDIBLE := 2.5
 const CAPACIDAD_INVENTARIO := 16
 const DURACION_ATAQUE := 0.26
+# El golpe se aplica a mitad del tajo (no al pulsar): coincide con la animación.
+const MOMENTO_IMPACTO := 0.45
+const ALCANCE_ESPADA := 1.9
+const ANGULO_ESPADA := 70.0 # grados a cada lado del frente
+const DANO_ESPADA := 15.0
 
 var estado: Estado = Estado.NORMAL
 var inventario: Array[Dictionary] = []
@@ -118,7 +125,10 @@ func _physics_process(delta: float) -> void:
 		if mirar != Vector2.ZERO:
 			_girar_camara(mirar * VELOCIDAD_CAMARA_MANDO * delta)
 	if atacando:
+		var antes := ataque_progreso
 		ataque_progreso += delta / DURACION_ATAQUE
+		if antes < MOMENTO_IMPACTO and ataque_progreso >= MOMENTO_IMPACTO:
+			_golpear_con_espada()
 		if ataque_progreso >= 1.0:
 			atacando = false
 			ataque_progreso = 0.0
@@ -473,6 +483,25 @@ func atacar() -> bool:
 	sonido_agarre.play()
 	ataque_realizado.emit(direccion_ataque_actual)
 	return true
+
+
+# Daña a los enemigos (grupo "enemigos") que estén al alcance y delante del
+# jugador. Cada enemigo decide qué hacer con el golpe en su recibir_golpe().
+func _golpear_con_espada() -> void:
+	var frente := -global_basis.z
+	frente.y = 0.0
+	frente = frente.normalized()
+	for objetivo in get_tree().get_nodes_in_group("enemigos"):
+		if not objetivo.has_method("recibir_golpe"):
+			continue
+		var hacia: Vector3 = objetivo.global_position - global_position
+		hacia.y = 0.0
+		if hacia.length() > ALCANCE_ESPADA + 0.5: # 0,5 = radio del enemigo
+			continue
+		if hacia.length() > 0.01 and rad_to_deg(frente.angle_to(hacia.normalized())) > ANGULO_ESPADA:
+			continue
+		objetivo.recibir_golpe(DANO_ESPADA, global_position)
+		golpe_conectado.emit(objetivo)
 
 
 func _update_animation(delta: float) -> void:

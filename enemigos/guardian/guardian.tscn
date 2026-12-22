@@ -5,6 +5,10 @@
 [ext_resource type="Script" path="res://enemigos/guardian/estados/patrullar.gd" id="3_patrullar"]
 [ext_resource type="Script" path="res://jugador/salud.gd" id="4_salud"]
 [ext_resource type="Texture2D" path="res://assets/texturas/basalto/Rock035_1K-JPG_Color.jpg" id="5_roca"]
+[ext_resource type="Script" path="res://enemigos/guardian/estados/alerta.gd" id="6_alerta"]
+[ext_resource type="Script" path="res://enemigos/guardian/estados/perseguir.gd" id="7_perseguir"]
+[ext_resource type="Script" path="res://enemigos/guardian/estados/buscar.gd" id="8_buscar"]
+[ext_resource type="Script" path="res://enemigos/guardian/estados/atacar.gd" id="9_atacar"]
 
 [sub_resource type="CapsuleShape3D" id="Cuerpo"]
 radius = 0.5
@@ -100,10 +104,34 @@ estado_inicial = NodePath("Patrullar")
 [node name="Patrullar" type="Node" parent="MaquinaEstados"]
 script = ExtResource("3_patrullar")
 
+[node name="Alerta" type="Node" parent="MaquinaEstados"]
+script = ExtResource("6_alerta")
+
+[node name="Perseguir" type="Node" parent="MaquinaEstados"]
+script = ExtResource("7_perseguir")
+
+[node name="Buscar" type="Node" parent="MaquinaEstados"]
+script = ExtResource("8_buscar")
+
+[node name="Atacar" type="Node" parent="MaquinaEstados"]
+script = ExtResource("9_atacar")
+
 [node name="EtiquetaEstado" type="Label3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.55, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.45, 0)
 billboard = 1
 no_depth_test = true
 font_size = 40
 outline_size = 10
 text = "Patrullar"
+
+[node name="Exclamacion" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0)
+visible = false
+billboard = 1
+no_depth_test = true
+pixel_size = 0.01
+modulate = Color(1, 0.9, 0.2, 1)
+font_size = 120
+outline_size = 24
+outline_modulate = Color(0.25, 0.05, 0, 1)
+text = "!"

@@ -2,7 +2,7 @@ extends EstadoIA
 
 # PATRULLAR: recorre en bucle los puntos de su ruta, esperando un momento en
 # cada uno. Es el estado inicial: el guardián se mueve solo, sin que el jugador
-# haga nada.
+# haga nada. Si ve al jugador pasa a ALERTA.
 
 # Avisa al llegar a cada punto de la ruta (sonido de pasos, pruebas…).
 signal punto_alcanzado(indice: int)
@@ -37,6 +37,10 @@ func salir() -> void:
 
 
 func actualizar(delta: float) -> void:
+	# Transición: si ve al jugador, deja la ruta y se pone en alerta.
+	if guardian.puede_ver_jugador():
+		cambiar_a("Alerta")
+		return
 	if guardian.puntos_ruta.is_empty():
 		guardian.detener(delta)
 		return

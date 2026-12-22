@@ -10,6 +10,11 @@ extends CharacterBody3D
 #
 # Se mueve con NavigationAgent3D sobre la NavigationRegion3D del nivel, así que
 # rodea los pilares y muros en vez de caminar en línea recta.
+#
+# Percepción (puede_ver_jugador): el jugador se detecta solo si cumple las tres
+# condiciones a la vez: está dentro del rango, dentro del cono de visión (o muy
+# cerca, aunque esté a la espalda) y no hay una pared o pilar en medio
+# (raycast). Agacharse reduce el rango: permite pasar a escondidas.
 
 @export_group("Patrulla")
 ## Nodo cuyos hijos (Marker3D) son los puntos de la ruta, en orden. Se recorren en bucle.
@@ -18,6 +23,39 @@ extends CharacterBody3D
 ## Segundos que se queda quieto en cada punto antes de seguir.
 @export var espera_en_punto := 1.0
 
+@export_group("Detección")
+## Distancia máxima a la que ve al jugador (m).
+@export var rango_vision := 10.0
+## Apertura total del cono de visión, en grados (90 = 45° a cada lado).
+@export_range(10.0, 360.0) var angulo_vision := 90.0
+## A esta distancia lo nota aunque esté fuera del cono (lo "oye"), si nada los separa.
+@export var rango_cercania := 2.5
+## El rango se multiplica por esto si el jugador va agachado (sigilo).
+@export_range(0.1, 1.0) var factor_agachado := 0.55
+
+@export_group("Persecución")
+## Segundos que se queda quieto mirando al jugador antes de perseguirlo.
+@export var tiempo_alerta := 0.7
+## Más lenta que el jugador (5 m/s): se le puede escapar corriendo.
+@export var velocidad_persecucion := 3.6
+## Segundos que sigue persiguiendo sin verlo antes de pasar a buscarlo.
+@export var memoria := 1.5
+## Segundos que busca mirando alrededor en el último lugar donde lo vio.
+@export var tiempo_busqueda := 3.0
+
+@export_group("Ataque")
+## A esta distancia del jugador deja de perseguir y empieza a atacar (m).
+@export var distancia_ataque := 1.6
+## Alcance real del golpe: si el jugador se aleja más durante el aviso, falla (m).
+@export var alcance_ataque := 2.1
+@export var dano_ataque := 20.0
+## Aviso antes del golpe (brazos en alto): la ventana para esquivar.
+@export var tiempo_anticipacion := 0.55
+## Pausa después del golpe: la ventana para contraatacar.
+@export var tiempo_recuperacion := 0.7
+## Fuerza con la que el golpe empuja al jugador.
+@export var empuje_ataque := 14.0
+
 @export_group("Depuración")
 ## Muestra el nombre del estado actual sobre la cabeza (útil para el video).
 @export var mostrar_estado := false
@@ -25,22 +63,53 @@ extends CharacterBody3D
 const GIRO := 8.0 # velocidad de giro hacia donde avanza (rad/s)
 const LLEGADA := 0.6 # distancia horizontal para dar un punto por alcanzado
 const COLOR_OJOS_PATRULLA := Color(1.0, 0.62, 0.18)
+const COLOR_OJOS_ALERTA := Color(1.0, 0.92, 0.2)
+const COLOR_OJOS_PERSECUCION := Color(1.0, 0.08, 0.04)
+const COLOR_OJOS_BUSQUEDA := Color(1.0, 0.4, 0.08)
+const ALTURA_OJOS := 1.75 # desde los pies del guardián
+const MASCARA_OBSTACULOS := 1 # capa del mundo: suelo, muros y pilares
+const HOMBRO := Vector3(0.68, 1.475, 0.0) # pivote de los brazos (lado derecho)
+const LARGO_BRAZO := 0.95
+const EMPUJE_RECIBIDO := 5.0 # m/s con que retrocede al recibir un espadazo
+
+## Avisa cuando descubre al jugador (sonidos, otros guardianes, pruebas).
+signal jugador_detectado(guardian: Guardian)
+## Avisa cuando recibe un golpe del jugador.
+signal golpeado(dano: float)
 
 var puntos_ruta: Array[Vector3] = []
+var jugador: CharacterBody3D
+# Dónde vio al jugador por última vez: ahí lo va a buscar si lo pierde.
+var ultima_posicion_vista := Vector3.ZERO
+# Velocidad extra que no deciden los estados (retroceso al recibir un golpe). Se
+# suma al moverse y se apaga sola, sin que el estado activo tenga que saberlo.
+var empuje := Vector3.ZERO
+var material_destello: StandardMaterial3D
+var tween_destello: Tween
 
 @onready var navegacion: NavigationAgent3D = $NavigationAgent3D
 @onready var maquina: MaquinaEstados = $MaquinaEstados
 @onready var salud: Salud = $Salud
 @onready var etiqueta_estado: Label3D = $EtiquetaEstado
 @onready var ojos: MeshInstance3D = $Visual/Cabeza/Ojos
+@onready var exclamacion: Label3D = $Exclamacion
+@onready var visual: Node3D = $Visual
+@onready var brazo_izq: MeshInstance3D = $Visual/BrazoIzq
+@onready var brazo_der: MeshInstance3D = $Visual/BrazoDer
 
 
 func _ready() -> void:
 	add_to_group("guardianes")
+	add_to_group("enemigos") # la espada del jugador daña a todo lo de este grupo
+	material_destello = StandardMaterial3D.new()
+	material_destello.albedo_color = Color(1, 1, 1, 0.75)
+	material_destello.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material_destello.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if ruta:
 		for punto in ruta.get_children():
 			if punto is Node3D:
 				puntos_ruta.append(punto.global_position)
+	exclamacion.visible = false
 	etiqueta_estado.visible = mostrar_estado
 	maquina.estado_cambiado.connect(_on_estado_cambiado)
 	# El servidor de navegación carga la malla del nivel al terminar un cuadro de
@@ -112,6 +181,124 @@ func punto_mas_cercano() -> int:
 	return mejor
 
 
+# --- Percepción ---------------------------------------------------------------
+
+## ¿Ve al jugador ahora mismo? Rango + cono de visión + línea de visión.
+## Si lo ve, guarda su posición en ultima_posicion_vista.
+func puede_ver_jugador() -> bool:
+	# Se busca aquí y no en _ready: el jugador puede estar más abajo en la escena
+	# y todavía no haberse unido a su grupo cuando el guardián arranca.
+	if jugador == null or not is_instance_valid(jugador):
+		jugador = get_tree().get_first_node_in_group("jugador") as CharacterBody3D
+	if jugador == null:
+		return false
+	var salud_jugador: Salud = jugador.get("salud")
+	if salud_jugador and salud_jugador.agotada_ya:
+		return false # ya perdió: no tiene sentido seguir persiguiéndolo
+	var ojo := global_position + Vector3.UP * ALTURA_OJOS
+	var objetivo := jugador.global_position + Vector3.UP * 0.3 # el pecho
+	var hacia := objetivo - ojo
+	hacia.y = 0.0
+	var distancia := hacia.length()
+
+	# 1) Rango: agachado se le ve desde más cerca.
+	var rango := rango_vision
+	if jugador.get("agachado"):
+		rango *= factor_agachado
+	if distancia > rango:
+		return false
+
+	# 2) Cono de visión: ángulo entre hacia dónde mira y hacia el jugador.
+	#    Muy cerca no importa el ángulo (lo nota aunque esté a su espalda).
+	if distancia > rango_cercania:
+		var frente := -global_basis.z
+		frente.y = 0.0
+		var angulo := rad_to_deg(frente.normalized().angle_to(hacia.normalized()))
+		if angulo > angulo_vision * 0.5:
+			return false
+
+	# 3) Línea de visión: un rayo de los ojos al pecho que solo choca con el
+	#    mundo (muros y pilares). Si choca con algo, el jugador está tapado.
+	var consulta := PhysicsRayQueryParameters3D.create(ojo, objetivo, MASCARA_OBSTACULOS, [get_rid()])
+	if not get_world_3d().direct_space_state.intersect_ray(consulta).is_empty():
+		return false
+
+	ultima_posicion_vista = jugador.global_position
+	return true
+
+
+## Distancia horizontal al jugador (para decidir si detenerse junto a él).
+func distancia_al_jugador() -> float:
+	if jugador == null:
+		return INF
+	var diferencia := jugador.global_position - global_position
+	diferencia.y = 0.0
+	return diferencia.length()
+
+
+## Muestra u oculta el "!" sobre la cabeza, con un pequeño salto al aparecer.
+func mostrar_exclamacion(visible_ahora: bool) -> void:
+	exclamacion.visible = visible_ahora
+	if visible_ahora:
+		exclamacion.scale = Vector3.ONE * 0.2
+		create_tween().tween_property(exclamacion, "scale", Vector3.ONE, 0.18) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## ¿El jugador está al alcance del golpe y delante de él? (lo usa Atacar)
+func jugador_en_alcance() -> bool:
+	if jugador == null or distancia_al_jugador() > alcance_ataque:
+		return false
+	var hacia := jugador.global_position - global_position
+	hacia.y = 0.0
+	if hacia.length() < 0.3:
+		return true
+	var frente := -global_basis.z
+	frente.y = 0.0
+	return rad_to_deg(frente.normalized().angle_to(hacia.normalized())) <= 60.0
+
+
+# --- Combate -------------------------------------------------------------------
+
+## Lo llama la espada del jugador. Resta salud, retrocede, destella en blanco y,
+## si estaba distraído (patrullando o buscando), se gira a perseguir al agresor.
+func recibir_golpe(dano: float, desde: Vector3) -> void:
+	if salud.agotada_ya:
+		return
+	salud.danar(dano, "espada")
+	golpeado.emit(dano)
+	var lejos := global_position - desde
+	lejos.y = 0.0
+	if lejos.length() > 0.01:
+		empuje = lejos.normalized() * EMPUJE_RECIBIDO
+	_destellar()
+	if jugador:
+		ultima_posicion_vista = jugador.global_position
+	if maquina.nombre_actual() in ["Patrullar", "Buscar", "Alerta"]:
+		maquina.cambiar_a("Perseguir")
+
+
+## Inclina los dos brazos hacia adelante, girando desde el hombro.
+## 0° = colgando; 90° = apuntando al frente; 165° = sobre la cabeza.
+func pose_brazos(grados: float) -> void:
+	var giro := Basis(Vector3.RIGHT, deg_to_rad(grados))
+	var centro := giro * Vector3(0.0, -LARGO_BRAZO * 0.5, 0.0)
+	brazo_der.transform = Transform3D(giro, HOMBRO + centro)
+	brazo_izq.transform = Transform3D(giro, Vector3(-HOMBRO.x, HOMBRO.y, HOMBRO.z) + centro)
+
+
+func _destellar() -> void:
+	for pieza in visual.find_children("*", "MeshInstance3D"):
+		pieza.material_overlay = material_destello
+	if tween_destello:
+		tween_destello.kill()
+	tween_destello = create_tween()
+	tween_destello.tween_interval(0.12)
+	tween_destello.tween_callback(func():
+		for pieza in visual.find_children("*", "MeshInstance3D"):
+			pieza.material_overlay = null)
+
+
 ## El color de los ojos muestra el estado de un vistazo.
 func fijar_ojos(color: Color, energia := 2.5) -> void:
 	var material := ojos.get_surface_override_material(0) as StandardMaterial3D
@@ -123,7 +310,13 @@ func fijar_ojos(color: Color, energia := 2.5) -> void:
 func _mover(delta: float) -> void:
 	if not is_on_floor():
 		velocity += get_gravity() * delta
+	# El empuje se suma solo durante el movimiento: la velocidad propia que
+	# fijó el estado no cambia, y el empuje se va apagando.
+	var propia := velocity
+	velocity += empuje
 	move_and_slide()
+	velocity = Vector3(propia.x, velocity.y, propia.z)
+	empuje = empuje.move_toward(Vector3.ZERO, 20.0 * delta)
 
 
 func _on_estado_cambiado(_anterior: String, nuevo: String) -> void:
