@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://objetos/altar/altar.gd" id="4_altar"]
 [ext_resource type="PackedScene" path="res://objetos/orbe/orbe.tscn" id="5_orbe"]
 [ext_resource type="PackedScene" path="res://objetos/puerta/puerta.tscn" id="6_puerta"]
+[ext_resource type="PackedScene" path="res://enemigos/guardian/guardian.tscn" id="15_guardian"]
+[ext_resource type="NavigationMesh" path="res://niveles/cueva/navegacion_cueva.tres" id="16_navegacion"]
 [ext_resource type="Texture2D" path="res://assets/texturas/basalto/Rock035_1K-JPG_Color.jpg" id="7_roca_color"]
 [ext_resource type="Texture2D" path="res://assets/texturas/basalto/Rock035_1K-JPG_NormalGL.jpg" id="8_roca_normal"]
 [ext_resource type="Texture2D" path="res://assets/texturas/basalto/Rock035_1K-JPG_Roughness.jpg" id="9_roca_rough"]
@@ -99,7 +101,7 @@ transform = Transform3D(1, 0, 0, 0, 0.35, 0.936, 0, -0.936, 0.35, 0, 12, 0)
 light_color = Color(0.45, 0.52, 0.72, 1)
 light_energy = 0.35
 
-[node name="Suelo" type="StaticBody3D" parent="."]
+[node name="Suelo" type="StaticBody3D" parent="." groups=["navegacion"]]
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Suelo"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
@@ -116,31 +118,31 @@ size = Vector3(26, 1, 46)
 use_collision = true
 material = SubResource("Material_Roca")
 
-[node name="MuroNorte" type="CSGBox3D" parent="."]
+[node name="MuroNorte" type="CSGBox3D" parent="." groups=["navegacion"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.5, -22.5)
 size = Vector3(26, 8, 1)
 use_collision = true
 material = SubResource("Material_Roca")
 
-[node name="MuroSur" type="CSGBox3D" parent="."]
+[node name="MuroSur" type="CSGBox3D" parent="." groups=["navegacion"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.5, 22.5)
 size = Vector3(26, 8, 1)
 use_collision = true
 material = SubResource("Material_Roca")
 
-[node name="MuroOeste" type="CSGBox3D" parent="."]
+[node name="MuroOeste" type="CSGBox3D" parent="." groups=["navegacion"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.5, 3.5, 0)
 size = Vector3(1, 8, 44)
 use_collision = true
 material = SubResource("Material_Roca")
 
-[node name="MuroEste" type="CSGBox3D" parent="."]
+[node name="MuroEste" type="CSGBox3D" parent="." groups=["navegacion"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.5, 3.5, 0)
 size = Vector3(1, 8, 44)
 use_collision = true
 material = SubResource("Material_Roca")
 
-[node name="Pilar1" type="CSGCylinder3D" parent="."]
+[node name="Pilar1" type="CSGCylinder3D" parent="." groups=["navegacion"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 3.5, 8)
 radius = 0.85
 height = 7.0
@@ -158,7 +160,7 @@ light_color = Color(1, 0.65, 0.28, 1)
 light_energy = 2.0
 omni_range = 12.0
 
-[node name="Pilar2" type="CSGCylinder3D" parent="."]
+[node name="Pilar2" type="CSGCylinder3D" parent="." groups=["navegacion"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 3.5, 8)
 radius = 0.85
 height = 7.0
@@ -176,7 +178,7 @@ light_color = Color(1, 0.65, 0.28, 1)
 light_energy = 2.0
 omni_range = 12.0
 
-[node name="Pilar3" type="CSGCylinder3D" parent="."]
+[node name="Pilar3" type="CSGCylinder3D" parent="." groups=["navegacion"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 3.5, -6)
 radius = 0.85
 height = 7.0
@@ -189,7 +191,7 @@ light_color = Color(1, 0.65, 0.28, 1)
 light_energy = 2.0
 omni_range = 12.0
 
-[node name="Pilar4" type="CSGCylinder3D" parent="."]
+[node name="Pilar4" type="CSGCylinder3D" parent="." groups=["navegacion"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 3.5, -6)
 radius = 0.85
 height = 7.0
@@ -208,7 +210,7 @@ light_color = Color(1, 0.84, 0.35, 1)
 light_energy = 2.4
 omni_range = 14.0
 
-[node name="AltarRecoger" type="Node3D" parent="."]
+[node name="AltarRecoger" type="Node3D" parent="." groups=["navegacion"]]
 position = Vector3(0, 0, -16)
 script = ExtResource("4_altar")
 modo = 0
@@ -272,7 +274,46 @@ position = Vector3(-4, 0, -2)
 [node name="SpawnEnemigo2" type="Marker3D" parent="PuntosEnemigos"]
 position = Vector3(4, 0, -10)
 
-[node name="PuertaSpawn" parent="." instance=ExtResource("6_puerta")]
+[node name="RutaGuardian1" type="Node3D" parent="PuntosEnemigos"]
+
+[node name="Punto1" type="Marker3D" parent="PuntosEnemigos/RutaGuardian1"]
+position = Vector3(-5.5, 0, 11)
+
+[node name="Punto2" type="Marker3D" parent="PuntosEnemigos/RutaGuardian1"]
+position = Vector3(-9, 0, 1)
+
+[node name="Punto3" type="Marker3D" parent="PuntosEnemigos/RutaGuardian1"]
+position = Vector3(-5.5, 0, -10)
+
+[node name="Punto4" type="Marker3D" parent="PuntosEnemigos/RutaGuardian1"]
+position = Vector3(-2, 0, 1)
+
+[node name="RutaGuardian2" type="Node3D" parent="PuntosEnemigos"]
+
+[node name="Punto1" type="Marker3D" parent="PuntosEnemigos/RutaGuardian2"]
+position = Vector3(5.5, 0, 11)
+
+[node name="Punto2" type="Marker3D" parent="PuntosEnemigos/RutaGuardian2"]
+position = Vector3(2, 0, 1)
+
+[node name="Punto3" type="Marker3D" parent="PuntosEnemigos/RutaGuardian2"]
+position = Vector3(5.5, 0, -10)
+
+[node name="Punto4" type="Marker3D" parent="PuntosEnemigos/RutaGuardian2"]
+position = Vector3(9, 0, 1)
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+navigation_mesh = ExtResource("16_navegacion")
+
+[node name="Guardian1" parent="." node_paths=PackedStringArray("ruta") instance=ExtResource("15_guardian")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, -2)
+ruta = NodePath("../PuntosEnemigos/RutaGuardian1")
+
+[node name="Guardian2" parent="." node_paths=PackedStringArray("ruta") instance=ExtResource("15_guardian")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, -10)
+ruta = NodePath("../PuntosEnemigos/RutaGuardian2")
+
+[node name="PuertaSpawn" parent="." groups=["navegacion"] instance=ExtResource("6_puerta")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 5.5, 0, 18.5)
 escena = "res://niveles/spawn/spawn.tscn"
 marca_inicio = false

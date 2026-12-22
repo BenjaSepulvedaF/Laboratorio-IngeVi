@@ -1,11 +1,11 @@
-# El corazón del volcán
+# El Juego CTM
 
 **Asignatura:** Ingeniería de Videojuegos: Fundamentos y Aplicaciones Interactivas (USACH)  
 **Entrega:** LAB 3 – Mecánica Principal Implementada  
 **Video de demostración:** _(pendiente: agregar enlace de Google Drive / OneDrive)_  
 **Nombre del equipo:** CTM Lovers 
 
-**Integrantes:** Benjamín Sepúlveda, Bastian Brito, Mohamed Al-Marzuk 
+**Integrantes:** Benjamín Sepúlveda, Mohamed Al-Marzuk 
 **Nombre del proyecto:** El Juego CTM  
 **Motor utilizado:** Godot Engine v4.7.2-stable (Renderer Forward+, Jolt Physics 3D)  
 
