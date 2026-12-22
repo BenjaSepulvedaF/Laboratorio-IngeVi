@@ -90,6 +90,22 @@ radius = 1.6
 [sub_resource type="BoxShape3D" id="Trampa_area"]
 size = Vector3(2.4, 1.0, 2.4)
 
+[sub_resource type="StandardMaterial3D" id="Material_Sello"]
+resource_local_to_scene = true
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(1, 0.5, 0.2, 0.13)
+
+[sub_resource type="CylinderMesh" id="Sello_malla"]
+top_radius = 1.05
+bottom_radius = 1.05
+height = 2.0
+radial_segments = 32
+rings = 1
+cap_top = false
+cap_bottom = false
+
 [node name="Cueva" type="Node3D"]
 script = ExtResource("1_cueva")
 
@@ -324,3 +340,18 @@ position = Vector3(0, 1.5, 17)
 
 [node name="Interfaz" type="CanvasLayer" parent="."]
 script = ExtResource("3_interfaz")
+
+[node name="SelloCaliz" type="Node3D" parent="."]
+position = Vector3(0, 0, -16)
+
+[node name="Barrera" type="MeshInstance3D" parent="SelloCaliz"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
+cast_shadow = 0
+mesh = SubResource("Sello_malla")
+surface_material_override/0 = SubResource("Material_Sello")
+
+[node name="Luz" type="OmniLight3D" parent="SelloCaliz"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+light_color = Color(1, 0.5, 0.2, 1)
+light_energy = 2.5
+omni_range = 5.0

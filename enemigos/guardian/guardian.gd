@@ -76,6 +76,8 @@ const EMPUJE_RECIBIDO := 5.0 # m/s con que retrocede al recibir un espadazo
 signal jugador_detectado(guardian: Guardian)
 ## Avisa cuando recibe un golpe del jugador.
 signal golpeado(dano: float)
+## Avisa una sola vez, al quedarse sin salud (el nivel cuenta los derrotados).
+signal derrotado(guardian: Guardian)
 
 var puntos_ruta: Array[Vector3] = []
 var jugador: CharacterBody3D
@@ -112,6 +114,8 @@ func _ready() -> void:
 	exclamacion.visible = false
 	etiqueta_estado.visible = mostrar_estado
 	maquina.estado_cambiado.connect(_on_estado_cambiado)
+	# Sin salud pasa a MUERTO desde cualquier estado.
+	salud.agotada.connect(func(_causa): maquina.cambiar_a("Muerto"))
 	# El servidor de navegación carga la malla del nivel al terminar un cuadro de
 	# física. Si la FSM pidiera un destino antes, el agente no encontraría camino
 	# (y no lo volvería a buscar), así que arranca cuando el mapa está listo.
@@ -272,6 +276,8 @@ func recibir_golpe(dano: float, desde: Vector3) -> void:
 	if lejos.length() > 0.01:
 		empuje = lejos.normalized() * EMPUJE_RECIBIDO
 	_destellar()
+	if salud.agotada_ya:
+		return # el golpe de gracia: ya pasó a Muerto
 	if jugador:
 		ultima_posicion_vista = jugador.global_position
 	if maquina.nombre_actual() in ["Patrullar", "Buscar", "Alerta"]:

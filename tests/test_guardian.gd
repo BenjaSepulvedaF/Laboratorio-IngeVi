@@ -232,6 +232,7 @@ func _probar_persecucion(cueva: Node, guardianes: Array) -> void:
 	jugador.salud.llenar()
 	await _probar_ataque_guardian(cueva, g)
 	await _probar_espada(cueva, g)
+	await _probar_muerte(cueva, guardianes)
 	await _probar_derrota(cueva, g)
 
 
@@ -335,3 +336,37 @@ func _probar_derrota(cueva: Node, g) -> void:
 	comprobar(jugador.salud.agotada_ya, "El golpe del guardián puede derrotar al jugador")
 	comprobar(cueva.interfaz.titulo.text == "Un guardián te derrotó", "La derrota dice quién lo venció (%s)" % cueva.interfaz.titulo.text)
 	comprobar(not g.puede_ver_jugador(), "Con el jugador derrotado, el guardián deja de verlo")
+
+
+# Muerte: sin salud pasa a Muerto, se desmorona, deja de estorbar y avisa al nivel.
+func _probar_muerte(cueva: Node, guardianes: Array) -> void:
+	var jugador := cueva.get_node("Jugador") as CharacterBody3D
+	var g = guardianes[1] # el que no se ha tocado
+	g.process_mode = Node.PROCESS_MODE_INHERIT
+	g.set_physics_process(true)
+	var avisos := [0]
+	g.derrotado.connect(func(_x): avisos[0] += 1)
+	_colocar(g, Vector3(0, 0, -1.5), PI)
+	jugador.global_position = Vector3(0, 1, 0)
+	jugador.rotation.y = 0.0
+	g.salud.danar(g.salud.maximo - jugador.DANO_ESPADA) # a un espadazo de caer
+	g.maquina.cambiar_a("Patrullar")
+	await _segundos(0.3) # que termine cualquier tajo anterior
+	jugador.atacar()
+	await _segundos(0.35)
+	comprobar(g.salud.agotada_ya and g.maquina.nombre_actual() == "Muerto", "El último espadazo lo deja en Muerto (%s)" % g.maquina.nombre_actual())
+	comprobar(avisos[0] == 1, "Avisa al nivel con la señal derrotado")
+	comprobar(cueva.derrotados >= 1 and cueva.interfaz.contador_guardianes.text.contains("%d / 2" % cueva.derrotados), "La cueva suma el derrotado al contador del HUD")
+	comprobar(not g.is_in_group("enemigos") and g.collision_layer == 0, "Ya no es blanco ni obstáculo")
+	var material := g.ojos.get_surface_override_material(0) as StandardMaterial3D
+	comprobar(material.emission_energy_multiplier == 0.0, "Sus ojos se apagan")
+	var posicion: Vector3 = g.global_position
+	await _segundos(0.6)
+	comprobar(g.get_node("Visual/Cabeza").position.y < 0.5, "Se desmorona: la cabeza cae al suelo")
+	jugador.atacar()
+	await _segundos(0.35)
+	comprobar(avisos[0] == 1 and g.maquina.nombre_actual() == "Muerto", "Golpearlo muerto no hace nada (sin transiciones de salida)")
+	g.maquina.cambiar_a("Muerto")
+	await _segundos(3.5)
+	comprobar(not g.visual.visible, "Los restos se hunden y desaparecen")
+	comprobar(g.global_position.distance_to(posicion) < 0.05, "Muerto no se mueve")

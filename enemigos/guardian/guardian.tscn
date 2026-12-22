@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://enemigos/guardian/estados/perseguir.gd" id="7_perseguir"]
 [ext_resource type="Script" path="res://enemigos/guardian/estados/buscar.gd" id="8_buscar"]
 [ext_resource type="Script" path="res://enemigos/guardian/estados/atacar.gd" id="9_atacar"]
+[ext_resource type="Script" path="res://enemigos/guardian/estados/muerto.gd" id="10_muerto"]
 
 [sub_resource type="CapsuleShape3D" id="Cuerpo"]
 radius = 0.5
@@ -115,6 +116,9 @@ script = ExtResource("8_buscar")
 
 [node name="Atacar" type="Node" parent="MaquinaEstados"]
 script = ExtResource("9_atacar")
+
+[node name="Muerto" type="Node" parent="MaquinaEstados"]
+script = ExtResource("10_muerto")
 
 [node name="EtiquetaEstado" type="Label3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.45, 0)

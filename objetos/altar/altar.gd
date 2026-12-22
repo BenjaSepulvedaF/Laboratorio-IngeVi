@@ -10,6 +10,9 @@ var jugador_cerca = null
 var tiene_objeto := false
 var completado := false
 var habilitado := true
+# Sellado: el objeto se ve pero no se puede recoger (en la cueva, hasta derrotar
+# a los guardianes). Lo decide el nivel.
+var sellado := false
 @onready var orbe: Node3D = $Orbe
 @onready var etiqueta: Label3D = $Etiqueta
 
@@ -43,7 +46,7 @@ func _on_body_exited(body: Node3D) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("interactuar"):
 		return
-	if not habilitado or jugador_cerca == null or not jugador_cerca.puede_interactuar():
+	if sellado or not habilitado or jugador_cerca == null or not jugador_cerca.puede_interactuar():
 		return
 	interaccion_solicitada.emit(self, jugador_cerca)
 	get_viewport().set_input_as_handled()
@@ -54,7 +57,11 @@ func actualizar_etiqueta() -> void:
 		return
 	if modo == Modo.RECOGER:
 		etiqueta.text = "Orbe recuperado" if not tiene_objeto else nombre_objeto
-		if tiene_objeto and jugador_cerca != null and habilitado:
+		if tiene_objeto and sellado:
+			etiqueta.text = nombre_objeto + " · Sellado"
+			if jugador_cerca != null:
+				etiqueta.text = "Sellado: derrota a los guardianes"
+		elif tiene_objeto and jugador_cerca != null and habilitado:
 			etiqueta.text = Dispositivo.texto("[E]", "[Botón X]") + " Recoger " + nombre_objeto
 	elif completado:
 		etiqueta.text = "Orbe colocado"

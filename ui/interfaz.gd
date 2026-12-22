@@ -43,6 +43,8 @@ var menu_actual := "INICIO"
 var barra_salud: BarraSalud
 var contador_cristales: Label
 var tween_cristales: Tween
+var contador_guardianes: Label
+var tween_guardianes: Tween
 var boton_vestibulo: Button
 var tween_fondo: Tween
 var cronometro: Label
@@ -152,6 +154,9 @@ func _construir() -> void:
 	contador_cristales = _texto_hud("", 16, Color(0.55, 0.92, 1.0))
 	contador_cristales.visible = false
 	estado.add_child(contador_cristales)
+	contador_guardianes = _texto_hud("", 16, Color(1.0, 0.6, 0.4))
+	contador_guardianes.visible = false
+	estado.add_child(contador_guardianes)
 	# Cronómetro del intento: lo lleva Progreso y avisa una vez por segundo.
 	cronometro = _texto_hud("", 16, Color(1, 0.97, 0.92))
 	estado.add_child(cronometro)
@@ -476,6 +481,23 @@ func mostrar_cristales(recogidos: int, total: int) -> void:
 	tween_cristales.tween_property(contador_cristales, "modulate", Color.WHITE, 0.4)
 
 
+# La llama cueva.gd cuando cae un guardián (señal Guardian.derrotado).
+func mostrar_guardianes(derrotados: int, total: int) -> void:
+	contador_guardianes.visible = total > 0
+	contador_guardianes.text = "⚔ Guardianes derrotados: %d / %d" % [derrotados, total]
+	if derrotados == 0:
+		return
+	# Mismo feedback que los cristales: crece y brilla un instante.
+	if tween_guardianes:
+		tween_guardianes.kill()
+	contador_guardianes.pivot_offset = contador_guardianes.size * Vector2(0.0, 0.5)
+	contador_guardianes.scale = Vector2.ONE * 1.35
+	contador_guardianes.modulate = Color(1.7, 1.5, 1.3)
+	tween_guardianes = create_tween().set_parallel()
+	tween_guardianes.tween_property(contador_guardianes, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK)
+	tween_guardianes.tween_property(contador_guardianes, "modulate", Color.WHITE, 0.4)
+
+
 func _on_tiempo_cambiado(segundos: int) -> void:
 	cronometro.text = "Tiempo  " + Progreso.formato(segundos)
 
@@ -627,6 +649,10 @@ func mostrar_objetivo(lugar: String) -> void:
 			objetivo.text = "Ya colocaste esta reliquia en el monumento."
 		"vestibulo":
 			objetivo.text = "Cruza un portal para entrar al Parkour o a la Cueva."
+		"sellado":
+			objetivo.text = "Un sello protege el Cáliz · Derrota a los guardianes."
+		"sello_roto":
+			objetivo.text = "¡El sello se rompió! Recupera el Cáliz de Oro."
 		_:
 			objetivo.text = "Explora la cueva y recupera el Cáliz de Oro." if tema_actual == "cueva" else "Recorre las plataformas y recupera el orbe."
 
