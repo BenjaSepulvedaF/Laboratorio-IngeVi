@@ -6,6 +6,8 @@ signal inventario_cambiado(objetos: Array[Dictionary])
 signal ataque_realizado(direccion: int)
 ## La espada alcanzó a un enemigo (sonido de impacto, pruebas).
 signal golpe_conectado(objetivo: Node3D)
+## Empezó una rodada (sonido, pruebas).
+signal rodada_iniciada
 
 enum Estado { NORMAL, COLGADO, ESCALANDO, BLOQUEADO }
 const SPEED := 5.0
@@ -41,6 +43,14 @@ const MOMENTO_IMPACTO := 0.45
 const ALCANCE_ESPADA := 1.9
 const ANGULO_ESPADA := 70.0 # grados a cada lado del frente
 const DANO_ESPADA := 15.0
+# Rodada: un impulso corto en la dirección de la entrada (o hacia delante) con
+# invulnerabilidad al principio. La espera evita encadenar rodadas sin parar.
+const DURACION_RODADA := 0.42
+const VELOCIDAD_RODADA := 9.0
+const INVULNERABLE_RODADA := 0.32 # primeros segundos de la rodada sin recibir golpes
+const ESPERA_RODADA := 0.75 # desde que empieza una rodada hasta poder rodar otra vez
+# Hitstop: el juego se congela un instante al acertar, para que el golpe "pese".
+const DURACION_HITSTOP := 0.06
 
 var estado: Estado = Estado.NORMAL
 var inventario: Array[Dictionary] = []
@@ -49,6 +59,15 @@ var atacando := false
 var ataque_progreso := 0.0
 var ataque_direccion := 1
 var direccion_ataque_actual := 1
+var rodando := false
+var tiempo_rodada := 0.0 # segundos desde que empezó la rodada actual
+var espera_rodada := 0.0
+var direccion_rodada := Vector3.FORWARD
+var tween_sacudida: Tween
+## Durante el comienzo de la rodada los ataques enemigos no le hacen daño.
+var invulnerable: bool:
+	get:
+		return rodando and tiempo_rodada < INVULNERABLE_RODADA
 var coyote_timer := 0.0
 var jump_buffer_timer := 0.0
 var first_person := false
@@ -108,6 +127,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	bloqueo_agarre = maxf(0.0, bloqueo_agarre - delta)
 	bloqueo_bajada = maxf(0.0, bloqueo_bajada - delta)
+	espera_rodada = maxf(0.0, espera_rodada - delta)
+	if rodando and estado != Estado.NORMAL:
+		_terminar_rodada()
 	match estado:
 		Estado.NORMAL:
 			_mover_normal(delta)
@@ -146,6 +168,12 @@ func _mover_normal(delta: float) -> void:
 	else:
 		# Los temporizadores restan segundos reales: su duración no depende de los FPS.
 		coyote_timer -= delta
+	if rodando:
+		_rodar(delta)
+		return
+	if Input.is_action_just_pressed("rodar") and _iniciar_rodada():
+		_rodar(delta)
+		return
 	_actualizar_agachado()
 	if agachado:
 		_mover_agachado(delta)
@@ -485,12 +513,16 @@ func atacar() -> bool:
 	return true
 
 
-# Daña a los enemigos (grupo "enemigos") que estén al alcance y delante del
-# jugador. Cada enemigo decide qué hacer con el golpe en su recibir_golpe().
+# Daña a UN enemigo (grupo "enemigos"): de los que están al alcance y delante,
+# el más centrado en el tajo. Así no se derriba a dos amontonados de un golpe.
+# El enemigo decide en recibir_golpe() si el golpe cuenta (puede estar
+# invulnerable justo después de otro golpe); solo si cuenta hay hitstop.
 func _golpear_con_espada() -> void:
 	var frente := -global_basis.z
 	frente.y = 0.0
 	frente = frente.normalized()
+	var elegido: Node3D = null
+	var mejor_angulo := INF
 	for objetivo in get_tree().get_nodes_in_group("enemigos"):
 		if not objetivo.has_method("recibir_golpe"):
 			continue
@@ -498,10 +530,90 @@ func _golpear_con_espada() -> void:
 		hacia.y = 0.0
 		if hacia.length() > ALCANCE_ESPADA + 0.5: # 0,5 = radio del enemigo
 			continue
-		if hacia.length() > 0.01 and rad_to_deg(frente.angle_to(hacia.normalized())) > ANGULO_ESPADA:
-			continue
-		objetivo.recibir_golpe(DANO_ESPADA, global_position)
-		golpe_conectado.emit(objetivo)
+		var angulo := 0.0
+		if hacia.length() > 0.01:
+			angulo = rad_to_deg(frente.angle_to(hacia.normalized()))
+		if angulo <= ANGULO_ESPADA and angulo < mejor_angulo:
+			mejor_angulo = angulo
+			elegido = objetivo
+	if elegido and elegido.recibir_golpe(DANO_ESPADA, global_position):
+		hitstop()
+		sacudir_camara(0.06, 0.12)
+		golpe_conectado.emit(elegido)
+
+
+# --- Rodada ----------------------------------------------------------------------
+
+func _iniciar_rodada() -> bool:
+	if espera_rodada > 0.0 or not is_on_floor() or estado != Estado.NORMAL:
+		return false
+	var entrada := Input.get_vector("mover_izquierda", "mover_derecha", "mover_adelante", "mover_atras")
+	direccion_rodada = global_basis * Vector3(entrada.x, 0, entrada.y)
+	if direccion_rodada.length() < 0.1:
+		direccion_rodada = -global_basis.z # sin dirección: rueda hacia delante
+	direccion_rodada.y = 0.0
+	direccion_rodada = direccion_rodada.normalized()
+	rodando = true
+	tiempo_rodada = 0.0
+	espera_rodada = ESPERA_RODADA
+	agachado = false
+	atacando = false # rodar cancela el tajo: siempre se puede escapar
+	ataque_progreso = 0.0
+	# El modelo mira hacia donde rueda (en coordenadas del jugador).
+	var local := global_basis.inverse() * direccion_rodada
+	visual.rotation.y = atan2(-local.x, -local.z)
+	visual.scale = Vector3(1.1, 0.8, 1.1)
+	_reproducir(sonido_agacharse)
+	rodada_iniciada.emit()
+	return true
+
+
+func _rodar(delta: float) -> void:
+	tiempo_rodada += delta
+	var avance := minf(tiempo_rodada / DURACION_RODADA, 1.0)
+	# Arranca rápido y frena al final (se siente más natural que velocidad constante).
+	var rapidez := lerpf(VELOCIDAD_RODADA, SPEED * 0.6, avance * avance)
+	velocity.x = direccion_rodada.x * rapidez
+	velocity.z = direccion_rodada.z * rapidez
+	if not is_on_floor():
+		velocity += get_gravity() * delta
+	# Una vuelta completa hacia delante (el giro es alrededor del centro del cuerpo).
+	visual.rotation.x = -TAU * avance
+	move_and_slide()
+	if avance >= 1.0:
+		_terminar_rodada()
+
+
+func _terminar_rodada() -> void:
+	rodando = false
+	visual.rotation = Vector3.ZERO
+
+
+# --- Sensación de impacto -----------------------------------------------------
+
+## Congela el juego un instante. El temporizador ignora la escala de tiempo (si
+## no, nunca terminaría) y la restauración se conecta a Engine, no al jugador:
+## aunque la escena se recargue en medio, el tiempo vuelve a la normalidad.
+func hitstop(duracion := DURACION_HITSTOP) -> void:
+	Engine.time_scale = 0.05
+	get_tree().create_timer(duracion, true, false, true).timeout.connect(Engine.set_time_scale.bind(1.0))
+
+
+## Sacude la cámara (desplazando su encuadre, sin mover al jugador).
+func sacudir_camara(intensidad: float, duracion: float) -> void:
+	var camara := spring_arm.get_node_or_null("Camera3D") as Camera3D
+	if camara == null:
+		return
+	if tween_sacudida:
+		tween_sacudida.kill()
+	tween_sacudida = create_tween()
+	var sacudidas := 5
+	for i in sacudidas:
+		var fuerza := intensidad * (1.0 - float(i) / sacudidas)
+		tween_sacudida.tween_property(camara, "h_offset", randf_range(-fuerza, fuerza), duracion / sacudidas)
+		tween_sacudida.parallel().tween_property(camara, "v_offset", randf_range(-fuerza, fuerza), duracion / sacudidas)
+	tween_sacudida.tween_property(camara, "h_offset", 0.0, 0.03)
+	tween_sacudida.parallel().tween_property(camara, "v_offset", 0.0, 0.03)
 
 
 func _update_animation(delta: float) -> void:

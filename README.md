@@ -87,6 +87,8 @@ El juego se controla con **teclado y ratón** o con **mando** (probado con la di
 | `saltar` | Espacio | A | Saltar (mantener = más altura). Colgado: subir |
 | `mover_atras` (colgado) | S / flecha abajo | Stick abajo / cruceta abajo | Soltarse del borde |
 | `agacharse` | Shift (mantener) | B (mantener) | Aferrarse al suelo: inmune al viento y a cualquier empuje, sin poder moverse ni saltar |
+| `atacar` | Clic izquierdo | RB | Tajo con la espada (en la cueva). Golpea a un enemigo delante |
+| `rodar` | Q / clic derecho | LB | Rodada rápida con un instante de invulnerabilidad; cancela el tajo. Tiene una breve espera entre rodadas |
 | `interactuar` | E | X | Recoger el orbe de su altar o colocarlo en el monumento |
 | `cambiar_camara` | V | Y | Alternar primera y tercera persona |
 | `pausa` | Esc | Start | Pausar / continuar, en el volcán y en el vestíbulo |

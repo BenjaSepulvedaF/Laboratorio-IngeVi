@@ -232,6 +232,7 @@ func _probar_persecucion(cueva: Node, guardianes: Array) -> void:
 	jugador.salud.llenar()
 	await _probar_ataque_guardian(cueva, g)
 	await _probar_espada(cueva, g)
+	await _probar_combate_base(cueva, guardianes)
 	await _probar_muerte(cueva, guardianes)
 	await _probar_derrota(cueva, g)
 
@@ -316,6 +317,7 @@ func _probar_espada(cueva: Node, g) -> void:
 
 	# El empuje lo mueve de verdad al recibir el golpe.
 	_colocar(g, Vector3(0, 0, -1.5), PI)
+	g.invulnerable_restante = 0.0 # con la física detenida el contador no avanzó
 	g.set_physics_process(true)
 	jugador.atacar()
 	await _segundos(0.35)
@@ -349,6 +351,8 @@ func _probar_muerte(cueva: Node, guardianes: Array) -> void:
 	_colocar(g, Vector3(0, 0, -1.5), PI)
 	jugador.global_position = Vector3(0, 1, 0)
 	jugador.rotation.y = 0.0
+	g.salud.llenar()
+	g.invulnerable_restante = 0.0
 	g.salud.danar(g.salud.maximo - jugador.DANO_ESPADA) # a un espadazo de caer
 	g.maquina.cambiar_a("Patrullar")
 	await _segundos(0.3) # que termine cualquier tajo anterior
@@ -370,3 +374,136 @@ func _probar_muerte(cueva: Node, guardianes: Array) -> void:
 	await _segundos(3.5)
 	comprobar(not g.visual.visible, "Los restos se hunden y desaparecen")
 	comprobar(g.global_position.distance_to(posicion) < 0.05, "Muerto no se mueve")
+
+
+# Combate base: invulnerabilidad tras cada golpe, un solo objetivo por tajo,
+# hitstop, rodada con invulnerabilidad y separación entre guardianes.
+func _probar_combate_base(cueva: Node, guardianes: Array) -> void:
+	var jugador := cueva.get_node("Jugador") as CharacterBody3D
+	var a = guardianes[0]
+	var b = guardianes[1]
+	for g in guardianes:
+		g.process_mode = Node.PROCESS_MODE_INHERIT
+		g.set_physics_process(true)
+		g.salud.llenar()
+		g.invulnerable_restante = 0.0
+		_quieto(g)
+	jugador.salud.llenar()
+	jugador.global_position = Vector3(0, 1, 0)
+	jugador.rotation.y = 0.0
+	jugador.velocity = Vector3.ZERO
+	_colocar(b, Vector3(8, 0, 8))
+
+	# 1) Spam: dos tajos seguidos, solo el primero hace daño.
+	_colocar(a, Vector3(0, 0, -1.5), PI)
+	var escala := [1.0]
+	var conexion := func(_o): escala[0] = Engine.time_scale
+	jugador.golpe_conectado.connect(conexion)
+	var vida: float = a.salud.actual
+	jugador.atacar()
+	await _segundos(0.3)
+	comprobar(escala[0] < 0.5, "Al acertar el juego se congela un instante (hitstop, escala %.2f)" % escala[0])
+	await _segundos(0.1)
+	comprobar(is_equal_approx(Engine.time_scale, 1.0), "Tras el hitstop el tiempo vuelve a la normalidad")
+	jugador.atacar()
+	await _segundos(0.3)
+	comprobar(is_equal_approx(a.salud.actual, vida - jugador.DANO_ESPADA), "Spam: el segundo tajo seguido no hace daño (invulnerable)")
+	await _segundos(0.3)
+	jugador.atacar()
+	await _segundos(0.3)
+	comprobar(is_equal_approx(a.salud.actual, vida - 2 * jugador.DANO_ESPADA), "Pasada la invulnerabilidad, el golpe vuelve a contar")
+	jugador.golpe_conectado.disconnect(conexion)
+
+	# 2) Un solo objetivo: con dos delante, solo recibe el más centrado.
+	await _segundos(0.6)
+	_colocar(a, Vector3(0.9, 0, -1.4), PI)
+	_colocar(b, Vector3(0, 0, -1.6), PI)
+	var vida_a: float = a.salud.actual
+	var vida_b: float = b.salud.actual
+	jugador.atacar()
+	await _segundos(0.3)
+	comprobar(b.salud.actual < vida_b and a.salud.actual == vida_a, "La espada golpea a un solo enemigo: el más centrado")
+	_quieto(a)
+	_quieto(b)
+
+	# 3) Rodada: avanza rápido, es invulnerable al principio y tiene espera.
+	_colocar(a, Vector3(8, 0, 8))
+	_colocar(b, Vector3(-8, 0, 8))
+	await _segundos(0.4)
+	jugador.global_position = Vector3(0, 1, 6)
+	jugador.velocity = Vector3.ZERO
+	await _segundos(0.2)
+	jugador.atacar()
+	var inicio := jugador.global_position
+	Input.action_press("rodar")
+	await physics_frame
+	await physics_frame
+	Input.action_release("rodar")
+	comprobar(jugador.rodando and jugador.invulnerable, "Al rodar es invulnerable al principio")
+	comprobar(not jugador.atacando, "Rodar cancela el tajo (siempre se puede escapar)")
+	await _segundos(0.45)
+	var recorrido: float = Vector2(jugador.global_position.x - inicio.x, jugador.global_position.z - inicio.z).length()
+	comprobar(not jugador.rodando and recorrido > 2.5, "La rodada lo desplaza rápido (%.2f m)" % recorrido)
+	comprobar(jugador.global_position.z < inicio.z, "Sin dirección, rueda hacia delante")
+	comprobar(jugador.visual.rotation.is_zero_approx(), "Al terminar, el modelo vuelve a su postura")
+	Input.action_press("rodar")
+	await physics_frame
+	await physics_frame
+	Input.action_release("rodar")
+	comprobar(not jugador.rodando, "No se pueden encadenar rodadas (hay espera)")
+	await _segundos(0.5)
+	Input.action_press("rodar")
+	await physics_frame
+	await physics_frame
+	Input.action_release("rodar")
+	comprobar(jugador.rodando, "Pasada la espera puede volver a rodar")
+	await _segundos(0.5)
+
+	# 4) El golpe del guardián no daña durante la invulnerabilidad de la rodada.
+	jugador.set_physics_process(false)
+	_colocar(a, Vector3(0, 0, 0))
+	jugador.global_position = Vector3(0, 1, -1.3)
+	a.maquina.cambiar_a("Buscar")
+	a.maquina.cambiar_a("Atacar")
+	vida = jugador.salud.actual
+	await _segundos(a.tiempo_anticipacion - 0.1)
+	jugador.rodando = true
+	jugador.tiempo_rodada = 0.0
+	await _segundos(0.15)
+	comprobar(jugador.salud.actual == vida, "Rodar en el momento justo atraviesa el golpe sin daño")
+	jugador.rodando = false
+	jugador.set_physics_process(true)
+
+	# 5) Separación: dos guardianes en el mismo lugar se reparten al perseguir.
+	a.maquina.cambiar_a("Patrullar")
+	_colocar(a, Vector3(0, 0, -6))
+	_colocar(b, Vector3(0.05, 0, -6.05))
+	jugador.global_position = Vector3(0, 1, 3)
+	jugador.velocity = Vector3.ZERO
+	a.maquina.cambiar_a("Perseguir")
+	b.maquina.cambiar_a("Perseguir")
+	a.ultima_posicion_vista = jugador.global_position
+	b.ultima_posicion_vista = jugador.global_position
+	await _segundos(1.0)
+	var entre: float = Vector2(a.global_position.x - b.global_position.x, a.global_position.z - b.global_position.z).length()
+	comprobar(entre > 1.3, "Los guardianes se separan al perseguir (%.2f m entre ellos)" % entre)
+	_quieto(a)
+	_quieto(b)
+	_colocar(a, Vector3(-8, 0, -15))
+	_colocar(b, Vector3(8, 0, -15))
+	a.maquina.cambiar_a("Patrullar")
+	b.maquina.cambiar_a("Patrullar")
+	jugador.salud.llenar()
+
+
+# Estado de prueba que no hace nada: el guardián queda quieto pero su física
+# sigue corriendo (los contadores, como la invulnerabilidad, avanzan).
+func _quieto(g) -> void:
+	if not g.maquina.has_node("Quieto"):
+		var quieto := EstadoIA.new()
+		quieto.name = "Quieto"
+		quieto.agente = g
+		quieto.maquina = g.maquina
+		g.maquina.add_child(quieto)
+	g.velocity = Vector3.ZERO
+	g.maquina.cambiar_a("Quieto")

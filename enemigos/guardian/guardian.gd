@@ -36,8 +36,8 @@ extends CharacterBody3D
 @export_group("Persecución")
 ## Segundos que se queda quieto mirando al jugador antes de perseguirlo.
 @export var tiempo_alerta := 0.7
-## Más lenta que el jugador (5 m/s): se le puede escapar corriendo.
-@export var velocidad_persecucion := 3.6
+## Algo más lenta que el jugador (5 m/s): escapar es posible, pero cuesta.
+@export var velocidad_persecucion := 4.2
 ## Segundos que sigue persiguiendo sin verlo antes de pasar a buscarlo.
 @export var memoria := 1.5
 ## Segundos que busca mirando alrededor en el último lugar donde lo vio.
@@ -55,6 +55,9 @@ extends CharacterBody3D
 @export var tiempo_recuperacion := 0.7
 ## Fuerza con la que el golpe empuja al jugador.
 @export var empuje_ataque := 14.0
+## Tras recibir un espadazo, los siguientes no hacen daño durante este tiempo:
+## hacer clic sin parar no sirve, hay que espaciar los golpes.
+@export var invulnerabilidad := 0.5
 
 @export_group("Depuración")
 ## Muestra el nombre del estado actual sobre la cabeza (útil para el video).
@@ -71,6 +74,10 @@ const MASCARA_OBSTACULOS := 1 # capa del mundo: suelo, muros y pilares
 const HOMBRO := Vector3(0.68, 1.475, 0.0) # pivote de los brazos (lado derecho)
 const LARGO_BRAZO := 0.95
 const EMPUJE_RECIBIDO := 5.0 # m/s con que retrocede al recibir un espadazo
+# Separación: dentro de esta distancia, los guardianes se apartan entre sí al
+# caminar (como en una bandada), para rodear al jugador en vez de amontonarse.
+const DISTANCIA_SEPARACION := 1.8
+const FUERZA_SEPARACION := 1.4
 
 ## Avisa cuando descubre al jugador (sonidos, otros guardianes, pruebas).
 signal jugador_detectado(guardian: Guardian)
@@ -86,6 +93,7 @@ var ultima_posicion_vista := Vector3.ZERO
 # Velocidad extra que no deciden los estados (retroceso al recibir un golpe). Se
 # suma al moverse y se apaga sola, sin que el estado activo tenga que saberlo.
 var empuje := Vector3.ZERO
+var invulnerable_restante := 0.0
 var material_destello: StandardMaterial3D
 var tween_destello: Tween
 
@@ -127,6 +135,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	invulnerable_restante = maxf(0.0, invulnerable_restante - delta)
 	maquina.actualizar(delta)
 
 
@@ -143,7 +152,7 @@ func avanzar(velocidad: float, delta: float) -> void:
 	var direccion := siguiente - global_position
 	direccion.y = 0.0
 	if direccion.length() > 0.05:
-		direccion = direccion.normalized()
+		direccion = (direccion.normalized() + separacion()).normalized()
 		velocity.x = direccion.x * velocidad
 		velocity.z = direccion.z * velocidad
 		girar_hacia(direccion, delta)
@@ -151,6 +160,24 @@ func avanzar(velocidad: float, delta: float) -> void:
 		velocity.x = 0.0
 		velocity.z = 0.0
 	_mover(delta)
+
+
+## Suma de "empujones" que lo alejan de los guardianes cercanos: más fuerte
+## cuanto más cerca están. Se combina con la dirección del camino al avanzar.
+func separacion() -> Vector3:
+	var total := Vector3.ZERO
+	for otro in get_tree().get_nodes_in_group("enemigos"):
+		if otro == self:
+			continue
+		var lejos: Vector3 = global_position - otro.global_position
+		lejos.y = 0.0
+		var distancia := lejos.length()
+		if distancia < 0.01:
+			lejos = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) # justo encima: cualquier lado
+			distancia = 0.01
+		if distancia < DISTANCIA_SEPARACION:
+			total += lejos.normalized() * (1.0 - distancia / DISTANCIA_SEPARACION) * FUERZA_SEPARACION
+	return total
 
 
 ## Frena hasta quedar quieto (sin dejar de aplicar la gravedad).
@@ -266,9 +293,11 @@ func jugador_en_alcance() -> bool:
 
 ## Lo llama la espada del jugador. Resta salud, retrocede, destella en blanco y,
 ## si estaba distraído (patrullando o buscando), se gira a perseguir al agresor.
-func recibir_golpe(dano: float, desde: Vector3) -> void:
-	if salud.agotada_ya:
-		return
+## Devuelve false si el golpe no cuenta (muerto o todavía invulnerable).
+func recibir_golpe(dano: float, desde: Vector3) -> bool:
+	if salud.agotada_ya or invulnerable_restante > 0.0:
+		return false
+	invulnerable_restante = invulnerabilidad
 	salud.danar(dano, "espada")
 	golpeado.emit(dano)
 	var lejos := global_position - desde
@@ -277,11 +306,12 @@ func recibir_golpe(dano: float, desde: Vector3) -> void:
 		empuje = lejos.normalized() * EMPUJE_RECIBIDO
 	_destellar()
 	if salud.agotada_ya:
-		return # el golpe de gracia: ya pasó a Muerto
+		return true # el golpe de gracia: ya pasó a Muerto
 	if jugador:
 		ultima_posicion_vista = jugador.global_position
 	if maquina.nombre_actual() in ["Patrullar", "Buscar", "Alerta"]:
 		maquina.cambiar_a("Perseguir")
+	return true
 
 
 ## Inclina los dos brazos hacia adelante, girando desde el hombro.

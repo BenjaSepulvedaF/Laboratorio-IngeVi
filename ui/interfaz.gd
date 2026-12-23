@@ -460,8 +460,8 @@ func _refrescar_mochila() -> void:
 func _actualizar_ayudas() -> void:
 	ayuda_borde.text = Dispositivo.texto("Espacio: subir · S: soltarse", "Botón A: subir · Abajo: soltarse")
 	ayuda_controles.text = Dispositivo.texto(
-		"WASD / Flechas: mover   ·   Espacio: saltar   ·   Shift: agacharse   ·   E: interactuar   ·   I/Tab: inventario   ·   V: cámara   ·   Esc: pausa",
-		"Stick izq.: mover   ·   Stick der.: cámara   ·   A: saltar   ·   B: agacharse   ·   X: interactuar   ·   Select: inventario   ·   Y: vista   ·   Start: pausa")
+		"WASD: mover  ·  Espacio: saltar  ·  Shift: agacharse  ·  Clic: atacar  ·  Q: rodar  ·  E: interactuar  ·  I/Tab: inventario  ·  V: cámara  ·  Esc: pausa",
+		"Stick izq.: mover  ·  A: saltar  ·  B: agacharse  ·  RB: atacar  ·  LB: rodar  ·  X: interactuar  ·  Select: inventario  ·  Y: vista  ·  Start: pausa")
 
 
 # La llama partida.gd cada vez que se recoge un cristal (no se consulta por frame).

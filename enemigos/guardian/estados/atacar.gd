@@ -76,9 +76,10 @@ func _anticipar() -> void:
 
 
 func _golpear() -> void:
-	var acerto := guardian.jugador_en_alcance()
+	var jugador := guardian.jugador
+	# Rodar en el momento justo lo atraviesa: el jugador es invulnerable.
+	var acerto: bool = guardian.jugador_en_alcance() and not jugador.get("invulnerable")
 	if acerto:
-		var jugador := guardian.jugador
 		# El daño pasa por el mismo componente Salud que el calor y las trampas:
 		# la barra de vida del HUD reacciona sola por su señal.
 		jugador.salud.danar(guardian.dano_ataque, "guardian")
@@ -86,4 +87,6 @@ func _golpear() -> void:
 		hacia.y = 0.0
 		if hacia.length() > 0.01:
 			jugador.aplicar_empuje(hacia.normalized() * guardian.empuje_ataque, 0.2)
+		if jugador.has_method("sacudir_camara"):
+			jugador.sacudir_camara(0.18, 0.3)
 	golpe_lanzado.emit(acerto)

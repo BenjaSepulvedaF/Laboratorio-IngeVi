@@ -50,7 +50,7 @@ size = Vector3(0.32, 0.55, 0.36)
 
 [node name="Guardian" type="CharacterBody3D"]
 collision_layer = 8
-collision_mask = 5
+collision_mask = 13
 script = ExtResource("1_guardian")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
@@ -96,7 +96,7 @@ radius = 0.5
 
 [node name="Salud" type="Node" parent="."]
 script = ExtResource("4_salud")
-maximo = 60.0
+maximo = 75.0
 
 [node name="MaquinaEstados" type="Node" parent="." node_paths=PackedStringArray("estado_inicial")]
 script = ExtResource("2_maquina")
