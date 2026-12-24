@@ -45,6 +45,8 @@ var contador_cristales: Label
 var tween_cristales: Tween
 var contador_guardianes: Label
 var tween_guardianes: Tween
+var aviso_oleada: Label
+var tween_aviso: Tween
 var boton_vestibulo: Button
 var tween_fondo: Tween
 var cronometro: Label
@@ -56,6 +58,8 @@ var tarjeta_nombre: Label
 var tarjeta_texto: Label
 # La fija partida.gd antes de mostrar la derrota: "calor", "lava" o "caida".
 var causa_derrota := ""
+# Dónde empieza el siguiente intento en la cueva ("" = desde la entrada).
+var reintento := ""
 # Solo los niveles ofrecen volver al vestíbulo (en el vestíbulo no tiene sentido).
 var permite_vestibulo := false
 var sonido_pausa: AudioStreamPlayer
@@ -186,6 +190,20 @@ func _construir() -> void:
 	_actualizar_ayudas()
 	Dispositivo.cambiado.connect(func(_mando): _actualizar_ayudas())
 	_construir_tarjeta_titulo()
+	# Aviso grande arriba al centro ("OLEADA 2 / 3"): aparece y se desvanece solo.
+	aviso_oleada = _texto_hud("", 40, Color(1.0, 0.72, 0.4))
+	aviso_oleada.add_theme_constant_override("outline_size", 10)
+	aviso_oleada.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Centrado, algo sobre la mitad de la pantalla: debajo del panel de estado, sin tapar la acción.
+	aviso_oleada.anchor_left = 0.5
+	aviso_oleada.anchor_right = 0.5
+	aviso_oleada.anchor_top = 0.38
+	aviso_oleada.anchor_bottom = 0.38
+	aviso_oleada.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	aviso_oleada.grow_vertical = Control.GROW_DIRECTION_BOTH
+	aviso_oleada.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	aviso_oleada.visible = false
+	add_child(aviso_oleada)
 	_construir_inventario_interno()
 	fondo = ColorRect.new()
 	fondo.color = Color(0.025, 0.018, 0.025, 0.82)
@@ -498,6 +516,43 @@ func mostrar_guardianes(derrotados: int, total: int) -> void:
 	tween_guardianes.tween_property(contador_guardianes, "modulate", Color.WHITE, 0.4)
 
 
+# Contador durante las oleadas: reemplaza al de guardianes del sigilo.
+func mostrar_oleada(numero: int, total_oleadas: int, derrotados: int, total: int) -> void:
+	contador_guardianes.visible = true
+	contador_guardianes.text = "⚔ Oleada %d / %d  ·  Enemigos %d / %d" % [numero, total_oleadas, derrotados, total]
+	if derrotados == 0:
+		return
+	if tween_guardianes:
+		tween_guardianes.kill()
+	contador_guardianes.pivot_offset = contador_guardianes.size * Vector2(0.0, 0.5)
+	contador_guardianes.scale = Vector2.ONE * 1.35
+	contador_guardianes.modulate = Color(1.7, 1.5, 1.3)
+	tween_guardianes = create_tween().set_parallel()
+	tween_guardianes.tween_property(contador_guardianes, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK)
+	tween_guardianes.tween_property(contador_guardianes, "modulate", Color.WHITE, 0.4)
+
+
+## Texto grande arriba al centro que aparece con un salto y se desvanece.
+func mostrar_aviso(texto: String, color := Color(1.0, 0.72, 0.4), duracion := 2.2) -> void:
+	aviso_oleada.text = texto
+	aviso_oleada.add_theme_color_override("font_color", color)
+	aviso_oleada.visible = true
+	aviso_oleada.reset_size()
+	aviso_oleada.position = Vector2(-aviso_oleada.size.x * 0.5, -aviso_oleada.size.y * 0.5) + aviso_oleada.get_parent_area_size() * Vector2(0.5, 0.38)
+	aviso_oleada.pivot_offset = aviso_oleada.size * 0.5
+	aviso_oleada.scale = Vector2.ONE * 1.6
+	aviso_oleada.modulate.a = 0.0
+	if tween_aviso:
+		tween_aviso.kill()
+	tween_aviso = create_tween()
+	tween_aviso.set_parallel()
+	tween_aviso.tween_property(aviso_oleada, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween_aviso.tween_property(aviso_oleada, "modulate:a", 1.0, 0.2)
+	tween_aviso.chain().tween_interval(duracion)
+	tween_aviso.chain().tween_property(aviso_oleada, "modulate:a", 0.0, 0.5)
+	tween_aviso.chain().tween_callback(aviso_oleada.hide)
+
+
 func _on_tiempo_cambiado(segundos: int) -> void:
 	cronometro.text = "Tiempo  " + Progreso.formato(segundos)
 
@@ -583,6 +638,7 @@ func mostrar_menu(estado: String) -> void:
 	menu_actual = estado
 	fondo.show()
 	hud.hide()
+	aviso_oleada.hide()
 	boton_vestibulo.visible = permite_vestibulo and estado != "INICIO"
 	# Aparición con fundido: el paso del juego al menú no es un corte seco.
 	if tween_fondo:
@@ -610,10 +666,10 @@ func mostrar_menu(estado: String) -> void:
 				descripcion.text = "Tu resistencia se agotó.\nEl orbe ha vuelto a su pedestal."
 			elif causa_derrota == "guardian":
 				titulo.text = "Un guardián te derrotó"
-				descripcion.text = "El Cáliz de Oro ha vuelto a su pedestal.\nEl siguiente intento comienza desde la entrada."
+				descripcion.text = "El Cáliz de Oro ha vuelto a su pedestal.\nEl siguiente intento comienza %s." % (reintento if reintento != "" else "desde la entrada")
 			elif es_cueva:
 				titulo.text = "Has caído"
-				descripcion.text = "El Cáliz de Oro ha vuelto a su pedestal.\nEl siguiente intento comienza desde la entrada."
+				descripcion.text = "El Cáliz de Oro ha vuelto a su pedestal.\nEl siguiente intento comienza %s." % (reintento if reintento != "" else "desde la entrada")
 			else:
 				titulo.text = "Has caído"
 				descripcion.text = "El orbe ha vuelto a su pedestal.\nEl siguiente intento comienza desde el principio."
@@ -651,6 +707,10 @@ func mostrar_objetivo(lugar: String) -> void:
 			objetivo.text = "Cruza un portal para entrar al Parkour o a la Cueva."
 		"sellado":
 			objetivo.text = "Un sello protege el Cáliz · Derrota a los guardianes."
+		"oleadas":
+			objetivo.text = "¡La entrada se cerró! Sobrevive a las oleadas de guardianes."
+		"cristal":
+			objetivo.text = "Oleada superada · Recoge el cristal para recuperar vida."
 		"sello_roto":
 			objetivo.text = "¡El sello se rompió! Recupera el Cáliz de Oro."
 		_:

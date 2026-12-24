@@ -45,6 +45,81 @@ func _cargar_escena(ruta: String) -> Node:
 	return escena
 
 
+func _matar_oleada(gestor) -> void:
+	# Espera a que aparezcan todos y los derrota (la pelea en sí se prueba en test_guardian).
+	for i in range(240):
+		if gestor.vivos.size() >= gestor.total:
+			break
+		await pasos(1)
+	for guardian in gestor.vivos.duplicate():
+		guardian.salud.vaciar("espada")
+	await pasos(2)
+
+
+func _probar_oleadas(cueva) -> void:
+	var gestor = cueva.oleadas
+	var interfaz = cueva.interfaz
+	var jugador = cueva.jugador
+	gestor.intervalo_aparicion = 0.05
+	gestor.pausa_entre_oleadas = 0.3
+	comprobar(cueva.fase == cueva.Fase.OLEADAS and cueva.sellado, "Al caer los guardianes del sigilo empiezan las oleadas (el sello sigue)")
+	comprobar(not cueva.entrada.activa and interfaz.objetivo.text.contains("entrada se cerró"), "La entrada se cierra y el objetivo lo avisa")
+	var desde: Vector3 = jugador.global_position
+	var minima := INF
+	for i in range(400):
+		for guardian in gestor.vivos:
+			minima = minf(minima, guardian.global_position.distance_to(desde))
+		if gestor.vivos.size() >= 3:
+			break
+		await pasos(1)
+	comprobar(minima > 6.0, "Los de oleada no aparecen encima del jugador (%.1f m)" % minima)
+	await pasos(30)
+	comprobar(is_equal_approx(cueva.cierre.position.y, cueva.ALTURA_CIERRE), "La losa sube y tapa el portal")
+	comprobar(gestor.numero_actual() == 1 and gestor.vivos.size() == 3, "Oleada 1: aparecen 3 guardianes (%d)" % gestor.vivos.size())
+	comprobar(interfaz.contador_guardianes.text.contains("Oleada 1 / 3") and interfaz.contador_guardianes.text.ends_with("0 / 3"), "El HUD muestra la oleada y los enemigos (%s)" % interfaz.contador_guardianes.text)
+	var alerta := true
+	for guardian in gestor.vivos:
+		alerta = alerta and guardian.siempre_alerta
+	comprobar(alerta, "Los de oleada tienen siempre_alerta")
+	await pasos(30)
+	var alertas := 0
+	for guardian in gestor.vivos:
+		if guardian.maquina.nombre_actual() != "Patrullar":
+			alertas += 1
+	comprobar(alertas == gestor.vivos.size(), "Todos lo detectan aunque esté lejos o tapado (%d de %d)" % [alertas, gestor.vivos.size()])
+	jugador.salud.llenar()
+	await _matar_oleada(gestor)
+	comprobar(interfaz.contador_guardianes.text.ends_with("3 / 3"), "El HUD cuenta los caídos de la oleada (3 / 3)")
+	comprobar(gestor.cristales.size() == 1 and interfaz.objetivo.text.contains("cristal"), "Superar la oleada deja un cristal de vida")
+	# El cristal recupera la mitad de la vida.
+	jugador.salud.danar(70, "guardian")
+	jugador.global_position = gestor.cristales[0].global_position
+	jugador.velocity = Vector3.ZERO
+	await pasos(4)
+	comprobar(is_equal_approx(jugador.salud.actual, 80) and gestor.cristales.is_empty(), "El cristal recupera media vida (%.0f)" % jugador.salud.actual)
+	jugador.global_position = cueva.origen.global_position + Vector3(0, 1.0, 1.4)
+	await pasos(60)
+	comprobar(gestor.numero_actual() == 2 and gestor.vivos.size() == 4, "Oleada 2: 4 guardianes (%d)" % gestor.vivos.size())
+	comprobar(not gestor.vivos.is_empty() and is_equal_approx(gestor.vivos[0].velocidad_persecucion, 4.4), "Oleada 2: persiguen más rápido")
+	jugador.salud.llenar()
+	await _matar_oleada(gestor)
+	await pasos(60)
+	comprobar(gestor.numero_actual() == 3 and gestor.vivos.size() == 5, "Oleada 3: 5 guardianes (%d)" % gestor.vivos.size())
+	comprobar(not gestor.vivos.is_empty() and is_equal_approx(gestor.vivos[0].salud.maximo, 90.0) and is_equal_approx(gestor.vivos[0].tiempo_anticipacion, 0.45), "Oleada 3: más vida y menos aviso")
+	comprobar(cueva.sellado and not cueva.entrada.activa, "Durante las oleadas el sello y el cierre siguen")
+	jugador.salud.llenar()
+	await _matar_oleada(gestor)
+	comprobar(cueva.fase == cueva.Fase.LIBRE and cueva.entrada.activa, "Tras la oleada 3 la entrada se reabre")
+	comprobar(gestor.cristales.size() == 2, "Cada oleada deja su cristal (quedan 2 sin recoger)")
+	await pasos(300)
+	comprobar(cueva.cierre.position.y < -2.0, "La losa vuelve a bajar")
+	var restos := 0
+	for guardian in get_nodes_in_group("guardianes"):
+		if guardian.get_parent() == cueva and guardian.siempre_alerta:
+			restos += 1
+	comprobar(restos == 0, "Los guardianes caídos se borran al terminar de hundirse (%d)" % restos)
+
+
 func _ejecutar() -> void:
 	# 1. Verificar portales en el Spawn.
 	var spawn := await _cargar_escena("res://niveles/spawn/spawn.tscn")
@@ -132,7 +207,8 @@ func _ejecutar() -> void:
 	guardianes[1].salud.vaciar("espada")
 	await pasos(2)
 	comprobar(interfaz.contador_guardianes.text.ends_with("2 / 2"), "El HUD muestra los dos guardianes derrotados")
-	comprobar(not cueva.sellado and interfaz.objetivo.text.contains("sello se rompió"), "Al caer el último guardián el sello se rompe")
+	await _probar_oleadas(cueva)
+	comprobar(not cueva.sellado and interfaz.objetivo.text.contains("sello se rompió"), "Al superar las oleadas el sello se rompe")
 	await pasos(100)
 	comprobar(not cueva.sello.visible, "El sello desaparece con una animación")
 	await tecla(KEY_E)
@@ -170,6 +246,24 @@ func _ejecutar() -> void:
 	cueva.jugador.salud.danar(100)
 	await pasos(3)
 	comprobar(cueva.estado == cueva.Estado.DERROTA, "Vida 0 activa DERROTA en la cueva")
+
+	# 8. Morir en las oleadas: el reintento empieza en la oleada 1, sin repetir el sigilo.
+	set_meta("volcan_inicio_directo", true)
+	cueva = await _cargar_escena("res://niveles/cueva/cueva.tscn")
+	for guardian in get_nodes_in_group("guardianes"):
+		guardian.salud.vaciar("espada")
+	await pasos(3)
+	comprobar(cueva.fase == cueva.Fase.OLEADAS, "Sin los guardianes del sigilo empiezan las oleadas")
+	cueva.jugador.salud.vaciar("guardian")
+	await pasos(3)
+	comprobar(cueva.estado == cueva.Estado.DERROTA and cueva.interfaz.descripcion.text.contains("oleada 1"), "La derrota avisa que se reintenta en la oleada 1")
+	cueva.reiniciar()
+	await pasos(6)
+	cueva = current_scene
+	comprobar(cueva.fase == cueva.Fase.OLEADAS and not has_meta(cueva.PUNTO_CONTROL), "El reintento empieza directo en las oleadas")
+	comprobar(cueva.guardianes.is_empty() and cueva.sellado, "El reintento no repite los guardianes del sigilo y el Cáliz sigue sellado")
+	await pasos(300)
+	comprobar(cueva.oleadas.numero_actual() == 1 and cueva.oleadas.vivos.size() == 3, "El reintento lanza la oleada 1 (%d enemigos)" % cueva.oleadas.vivos.size())
 
 	print("PRUEBA CUEVA: %d comprobaciones; %d fallos" % [comprobaciones, fallos])
 	paused = false

@@ -59,6 +59,10 @@ extends CharacterBody3D
 ## hacer clic sin parar no sirve, hay que espaciar los golpes.
 @export var invulnerabilidad := 0.5
 
+@export_group("Oleadas")
+## Siempre ve al jugador, esté donde esté (enemigos de oleada: ya no hay sigilo).
+@export var siempre_alerta := false
+
 @export_group("Depuración")
 ## Muestra el nombre del estado actual sobre la cabeza (útil para el video).
 @export var mostrar_estado := false
@@ -226,6 +230,9 @@ func puede_ver_jugador() -> bool:
 	var salud_jugador: Salud = jugador.get("salud")
 	if salud_jugador and salud_jugador.agotada_ya:
 		return false # ya perdió: no tiene sentido seguir persiguiéndolo
+	if siempre_alerta:
+		ultima_posicion_vista = jugador.global_position
+		return true
 	var ojo := global_position + Vector3.UP * ALTURA_OJOS
 	var objetivo := jugador.global_position + Vector3.UP * 0.3 # el pecho
 	var hacia := objetivo - ojo
@@ -312,6 +319,14 @@ func recibir_golpe(dano: float, desde: Vector3) -> bool:
 	if maquina.nombre_actual() in ["Patrullar", "Buscar", "Alerta"]:
 		maquina.cambiar_a("Perseguir")
 	return true
+
+
+## Sale del suelo: el cuerpo sube desde abajo mientras el guardián ya está en
+## ALERTA (con el "!"), así se ve venir antes de que pueda atacar.
+func emerger(duracion := 0.7) -> void:
+	visual.position.y = -2.4
+	create_tween().tween_property(visual, "position:y", 0.0, duracion) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## Inclina los dos brazos hacia adelante, girando desde el hombro.

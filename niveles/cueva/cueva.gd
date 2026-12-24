@@ -10,25 +10,40 @@ extends Node3D
 #
 # Guardianes (LAB 5): un sello protege el Cáliz mientras quede algún guardián en
 # pie. Cada guardián avisa al caer (señal derrotado); el nivel lleva la cuenta,
-# la muestra en el HUD y, al caer el último, rompe el sello.
+# la muestra en el HUD y, al caer el último, empieza el combate por oleadas.
+#
+# Fases: SIGILO (los dos guardianes que patrullan; se puede evitarlos o
+# eliminarlos a escondidas) -> OLEADAS (la entrada se cierra con una losa y el
+# GestorOleadas lanza 3 oleadas que siempre ven al jugador; cada una deja un
+# cristal de vida) -> LIBRE (el sello se rompe y la entrada se abre).
+# Si el jugador muere durante las oleadas, el reintento empieza en la oleada 1.
 
 enum Estado { INICIO, JUGANDO, PAUSA, DERROTA }
+enum Fase { SIGILO, OLEADAS, LIBRE }
 
 const ID_NIVEL := "cueva"
 const AUTO_INICIO := &"volcan_inicio_directo"
 const ORBE_LLEVADO := &"volcan_orbe_llevado"
 const DANO_TRAMPA := 25.0
+# Marca para que "Reintentar" tras morir en las oleadas no repita el sigilo.
+const PUNTO_CONTROL := &"cueva_punto_control_oleadas"
+const ESPERA_PRIMERA_OLEADA := 2.0
+const ALTURA_CIERRE := 2.1 # la losa tapa el portal (su centro, en y)
 
 var estado: Estado = Estado.INICIO
 var estado_antes_pausa: Estado = Estado.JUGANDO
 var guardianes: Array[Node] = []
 var derrotados := 0
 var sellado := false
+var fase: Fase = Fase.SIGILO
 
 @onready var jugador = $Jugador
 @onready var origen = $AltarRecoger
 @onready var interfaz = $Interfaz
 @onready var sello: Node3D = $SelloCaliz
+@onready var oleadas: GestorOleadas = $GestorOleadas
+@onready var cierre: Node3D = $CierreEntrada
+@onready var entrada = $PuertaSpawn
 
 
 func _ready() -> void:
@@ -58,7 +73,11 @@ func _ready() -> void:
 	jugador.equipar_espada(true)
 
 	interfaz.actualizar_inventario(jugador.inventario)
-	_preparar_guardianes()
+	_conectar_oleadas()
+	var desde_punto_control := get_tree().has_meta(PUNTO_CONTROL)
+	if desde_punto_control:
+		get_tree().remove_meta(PUNTO_CONTROL)
+	_preparar_guardianes(desde_punto_control)
 	_establecer_reliquia("entregado" if Progreso.entregado(ID_NIVEL) else "origen")
 
 	if get_tree().has_meta(AUTO_INICIO):
@@ -119,6 +138,8 @@ func _morir(causa: String = "") -> void:
 	if estado != Estado.JUGANDO:
 		return
 	interfaz.causa_derrota = causa
+	interfaz.reintento = "en la oleada 1" if fase == Fase.OLEADAS else ""
+	oleadas.detener()
 	jugador.bloquear()
 	jugador.reproducir_muerte()
 	jugador.limpiar_inventario()
@@ -137,12 +158,18 @@ func _establecer_reliquia(lugar: String) -> void:
 	interfaz.mostrar_objetivo("sellado" if lugar == "origen" and sellado else lugar)
 
 
-func _preparar_guardianes() -> void:
+func _preparar_guardianes(saltar_sigilo := false) -> void:
 	guardianes = get_tree().get_nodes_in_group("guardianes")
-	for guardian in guardianes:
-		guardian.derrotado.connect(_on_guardian_derrotado)
 	# Si el Cáliz ya está en el monumento no hay nada que proteger.
 	sellado = not guardianes.is_empty() and not Progreso.entregado(ID_NIVEL)
+	if saltar_sigilo and sellado:
+		# Reintento tras morir en las oleadas: los del sigilo ya no están.
+		for guardian in guardianes:
+			guardian.queue_free()
+		guardianes.clear()
+		_comenzar_oleadas.call_deferred()
+	for guardian in guardianes:
+		guardian.derrotado.connect(_on_guardian_derrotado)
 	origen.sellado = sellado
 	sello.visible = sellado
 	if sellado:
@@ -157,8 +184,66 @@ func _preparar_guardianes() -> void:
 func _on_guardian_derrotado(_guardian: Node) -> void:
 	derrotados += 1
 	interfaz.mostrar_guardianes(derrotados, guardianes.size())
-	if sellado and derrotados >= guardianes.size():
-		_romper_sello()
+	if sellado and fase == Fase.SIGILO and derrotados >= guardianes.size():
+		_comenzar_oleadas()
+
+
+# --- Oleadas -------------------------------------------------------------------
+
+func _conectar_oleadas() -> void:
+	oleadas.oleada_iniciada.connect(_on_oleada_iniciada)
+	oleadas.enemigos_cambiados.connect(func(caidos: int, total: int):
+		interfaz.mostrar_oleada(oleadas.numero_actual(), oleadas.oleadas.size(), caidos, total))
+	oleadas.oleada_superada.connect(_on_oleada_superada)
+	oleadas.oleadas_terminadas.connect(_on_oleadas_terminadas)
+
+
+func _comenzar_oleadas() -> void:
+	fase = Fase.OLEADAS
+	_cerrar_entrada()
+	interfaz.mostrar_objetivo("oleadas")
+	interfaz.mostrar_aviso("¡La entrada se cerró!", Color(1.0, 0.45, 0.3))
+	await get_tree().create_timer(ESPERA_PRIMERA_OLEADA, false).timeout
+	if fase == Fase.OLEADAS and estado != Estado.DERROTA:
+		oleadas.comenzar()
+
+
+func _on_oleada_iniciada(numero: int, total: int) -> void:
+	interfaz.mostrar_aviso("OLEADA %d / %d" % [numero, total])
+	interfaz.mostrar_objetivo("oleadas")
+
+
+func _on_oleada_superada(numero: int, _total: int) -> void:
+	interfaz.mostrar_aviso("¡Oleada %d superada!" % numero, Color(0.85, 0.6, 1.0))
+	interfaz.mostrar_objetivo("cristal")
+	# El sello se resquebraja: destella con cada oleada superada.
+	var luz: OmniLight3D = sello.get_node("Luz")
+	var grieta := create_tween()
+	grieta.tween_property(luz, "light_energy", 8.0, 0.1)
+	grieta.tween_property(luz, "light_energy", 2.0, 0.5)
+
+
+func _on_oleadas_terminadas() -> void:
+	# Aquí entrará el jefe (siguiente etapa): por ahora, ganar la última oleada
+	# rompe el sello y reabre la entrada.
+	fase = Fase.LIBRE
+	_romper_sello()
+	_abrir_entrada()
+
+
+# La losa sube desde el suelo y tapa el portal: no se puede huir de la pelea.
+func _cerrar_entrada() -> void:
+	entrada.cerrar("Cerrado: sobrevive a las oleadas")
+	var tween := create_tween()
+	tween.tween_property(cierre, "position:y", ALTURA_CIERRE, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	jugador.sacudir_camara(0.12, 0.6)
+
+
+func _abrir_entrada() -> void:
+	entrada.abrir()
+	var tween := create_tween()
+	tween.tween_interval(0.8)
+	tween.tween_property(cierre, "position:y", -2.3, 1.2).set_trans(Tween.TRANS_SINE)
 
 
 func _romper_sello() -> void:
@@ -191,10 +276,14 @@ func _interactuar(altar: Node3D, actor: CharacterBody3D) -> void:
 
 func reiniciar() -> void:
 	get_tree().set_meta(AUTO_INICIO, true)
+	if fase == Fase.OLEADAS:
+		get_tree().set_meta(PUNTO_CONTROL, true)
 	get_tree().paused = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	var error := get_tree().reload_current_scene()
 	if error != OK:
 		get_tree().remove_meta(AUTO_INICIO)
+		if get_tree().has_meta(PUNTO_CONTROL):
+			get_tree().remove_meta(PUNTO_CONTROL)
 		push_error("No se pudo reiniciar la cueva: " + error_string(error))
 		_menu(Estado.DERROTA)

@@ -8,6 +8,8 @@
 [ext_resource type="PackedScene" path="res://objetos/puerta/puerta.tscn" id="6_puerta"]
 [ext_resource type="PackedScene" path="res://enemigos/guardian/guardian.tscn" id="15_guardian"]
 [ext_resource type="NavigationMesh" path="res://niveles/cueva/navegacion_cueva.tres" id="16_navegacion"]
+[ext_resource type="Script" path="res://enemigos/oleadas/gestor_oleadas.gd" id="17_gestor"]
+[ext_resource type="Script" path="res://enemigos/oleadas/oleada.gd" id="18_oleada"]
 [ext_resource type="Texture2D" path="res://assets/texturas/basalto/Rock035_1K-JPG_Color.jpg" id="7_roca_color"]
 [ext_resource type="Texture2D" path="res://assets/texturas/basalto/Rock035_1K-JPG_NormalGL.jpg" id="8_roca_normal"]
 [ext_resource type="Texture2D" path="res://assets/texturas/basalto/Rock035_1K-JPG_Roughness.jpg" id="9_roca_rough"]
@@ -105,6 +107,30 @@ radial_segments = 32
 rings = 1
 cap_top = false
 cap_bottom = false
+
+[sub_resource type="Resource" id="Oleada_1"]
+script = ExtResource("18_oleada")
+guardianes = 3
+
+[sub_resource type="Resource" id="Oleada_2"]
+script = ExtResource("18_oleada")
+guardianes = 4
+velocidad_persecucion = 4.4
+tiempo_anticipacion = 0.5
+
+[sub_resource type="Resource" id="Oleada_3"]
+script = ExtResource("18_oleada")
+guardianes = 5
+velocidad_persecucion = 4.7
+tiempo_anticipacion = 0.45
+dano_ataque = 25.0
+salud = 90.0
+
+[sub_resource type="BoxShape3D" id="Cierre_forma"]
+size = Vector3(3.6, 4.2, 0.7)
+
+[sub_resource type="BoxMesh" id="Cierre_malla"]
+size = Vector3(3.6, 4.2, 0.7)
 
 [node name="Cueva" type="Node3D"]
 script = ExtResource("1_cueva")
@@ -317,6 +343,61 @@ position = Vector3(5.5, 0, -10)
 
 [node name="Punto4" type="Marker3D" parent="PuntosEnemigos/RutaGuardian2"]
 position = Vector3(9, 0, 1)
+
+[node name="Aparicion" type="Node3D" parent="PuntosEnemigos"]
+
+[node name="Punto1" type="Marker3D" parent="PuntosEnemigos/Aparicion"]
+position = Vector3(-9, 0, -19)
+
+[node name="Punto2" type="Marker3D" parent="PuntosEnemigos/Aparicion"]
+position = Vector3(9, 0, -19)
+
+[node name="Punto3" type="Marker3D" parent="PuntosEnemigos/Aparicion"]
+position = Vector3(-10, 0, -8)
+
+[node name="Punto4" type="Marker3D" parent="PuntosEnemigos/Aparicion"]
+position = Vector3(10, 0, -8)
+
+[node name="Punto5" type="Marker3D" parent="PuntosEnemigos/Aparicion"]
+position = Vector3(-10, 0, 4)
+
+[node name="Punto6" type="Marker3D" parent="PuntosEnemigos/Aparicion"]
+position = Vector3(10, 0, 5)
+
+[node name="Punto7" type="Marker3D" parent="PuntosEnemigos/Aparicion"]
+position = Vector3(-8.5, 0, 15)
+
+[node name="Punto8" type="Marker3D" parent="PuntosEnemigos/Aparicion"]
+position = Vector3(0, 0, -11)
+
+[node name="Cristales" type="Node3D" parent="PuntosEnemigos"]
+
+[node name="Cristal1" type="Marker3D" parent="PuntosEnemigos/Cristales"]
+position = Vector3(0, 0.9, 4)
+
+[node name="Cristal2" type="Marker3D" parent="PuntosEnemigos/Cristales"]
+position = Vector3(-3, 0.9, -4)
+
+[node name="Cristal3" type="Marker3D" parent="PuntosEnemigos/Cristales"]
+position = Vector3(3, 0.9, -4)
+
+[node name="GestorOleadas" type="Node" parent="." node_paths=PackedStringArray("puntos_aparicion", "puntos_cristal")]
+script = ExtResource("17_gestor")
+oleadas = Array[ExtResource("18_oleada")]([SubResource("Oleada_1"), SubResource("Oleada_2"), SubResource("Oleada_3")])
+escena_guardian = ExtResource("15_guardian")
+puntos_aparicion = NodePath("../PuntosEnemigos/Aparicion")
+puntos_cristal = NodePath("../PuntosEnemigos/Cristales")
+
+[node name="CierreEntrada" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, -2.3, 17.8)
+sync_to_physics = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CierreEntrada"]
+shape = SubResource("Cierre_forma")
+
+[node name="Malla" type="MeshInstance3D" parent="CierreEntrada"]
+mesh = SubResource("Cierre_malla")
+surface_material_override/0 = SubResource("Material_Roca")
 
 [node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
 navigation_mesh = ExtResource("16_navegacion")

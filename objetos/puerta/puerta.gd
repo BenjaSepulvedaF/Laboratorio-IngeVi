@@ -31,6 +31,13 @@ func _ready() -> void:
 
 # Sellada: no deja pasar, el portal se ve oscuro y el cartel dice qué falta.
 func _sellar() -> void:
+	cerrar()
+	var datos := Progreso.datos(nivel_requerido)
+	$Etiqueta.text = texto + "\nSellado: coloca el " + str(datos.get("orbe", "orbe anterior")).to_lower()
+
+
+## Cierra el portal: no deja pasar y se ve apagado. `motivo` va bajo el nombre.
+func cerrar(motivo := "") -> void:
 	activa = false
 	var portal := $Portal as CSGBox3D
 	var sellado := (portal.material as StandardMaterial3D).duplicate() as StandardMaterial3D
@@ -40,13 +47,17 @@ func _sellar() -> void:
 	portal.material_override = sellado
 	$Luz.light_color = Color(1, 0.3, 0.1)
 	$Luz.light_energy = 0.5
-	var datos := Progreso.datos(nivel_requerido)
-	$Etiqueta.text = texto + "\nSellado: coloca el " + str(datos.get("orbe", "orbe anterior")).to_lower()
+	$Etiqueta.text = texto + ("\n" + motivo if motivo != "" else "")
 
 
 func _on_orbe_entregado(id: String) -> void:
 	if id != nivel_requerido:
 		return
+	abrir()
+
+
+## Vuelve a dejar pasar, con el aspecto normal del portal.
+func abrir() -> void:
 	activa = true
 	($Portal as CSGBox3D).material_override = null
 	$Luz.light_color = Color(0.4, 0.7, 1)

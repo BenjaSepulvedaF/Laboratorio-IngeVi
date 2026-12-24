@@ -13,6 +13,8 @@ const COLOR_AGUA := Color(0.35, 0.85, 1.0)
 # Fracción de la barra que recupera. Un desvío cuesta unos 10-15 s de calor, así
 # que debe devolver bastante más para que valga la pena arriesgarse.
 @export var recuperacion := 0.4
+## Color de la gema y su luz (azul agua en el volcán, amatista en la cueva).
+@export var color := COLOR_AGUA
 
 var tomado := false
 var gema: MeshInstance3D
@@ -40,9 +42,9 @@ func _ready() -> void:
 	malla.radial_segments = 6
 	malla.rings = 1
 	var material := StandardMaterial3D.new()
-	material.albedo_color = COLOR_AGUA
+	material.albedo_color = color
 	material.emission_enabled = true
-	material.emission = COLOR_AGUA
+	material.emission = color
 	material.emission_energy_multiplier = 2.2
 	material.metallic = 0.3
 	material.roughness = 0.15
@@ -58,7 +60,7 @@ func _ready() -> void:
 	# Luz azul: contrasta con el naranja de la lava y llama la atención desde el
 	# camino principal, invitando a desviarse.
 	luz = OmniLight3D.new()
-	luz.light_color = COLOR_AGUA
+	luz.light_color = color
 	luz.light_energy = 2.0
 	luz.omni_range = 4.0
 	add_child(luz)
