@@ -234,8 +234,7 @@ func puede_ver_jugador() -> bool:
 		ultima_posicion_vista = jugador.global_position
 		return true
 	var ojo := global_position + Vector3.UP * ALTURA_OJOS
-	var objetivo := jugador.global_position + Vector3.UP * 0.3 # el pecho
-	var hacia := objetivo - ojo
+	var hacia := pecho_jugador() - ojo
 	hacia.y = 0.0
 	var distancia := hacia.length()
 
@@ -255,14 +254,26 @@ func puede_ver_jugador() -> bool:
 		if angulo > angulo_vision * 0.5:
 			return false
 
-	# 3) Línea de visión: un rayo de los ojos al pecho que solo choca con el
-	#    mundo (muros y pilares). Si choca con algo, el jugador está tapado.
-	var consulta := PhysicsRayQueryParameters3D.create(ojo, objetivo, MASCARA_OBSTACULOS, [get_rid()])
-	if not get_world_3d().direct_space_state.intersect_ray(consulta).is_empty():
+	# 3) Línea de visión: muros y pilares tapan al jugador.
+	if not hay_linea_hasta_jugador(ojo):
 		return false
 
 	ultima_posicion_vista = jugador.global_position
 	return true
+
+
+## Un rayo desde `desde` hasta el pecho del jugador que solo choca con el mundo
+## (muros y pilares): si no choca con nada, no hay nada en medio.
+func hay_linea_hasta_jugador(desde: Vector3) -> bool:
+	if jugador == null:
+		return false
+	var objetivo := pecho_jugador()
+	var consulta := PhysicsRayQueryParameters3D.create(desde, objetivo, MASCARA_OBSTACULOS, [get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(consulta).is_empty()
+
+
+func pecho_jugador() -> Vector3:
+	return jugador.global_position + Vector3.UP * 0.3
 
 
 ## Distancia horizontal al jugador (para decidir si detenerse junto a él).

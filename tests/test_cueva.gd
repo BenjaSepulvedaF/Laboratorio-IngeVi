@@ -56,6 +56,29 @@ func _matar_oleada(gestor) -> void:
 	await pasos(2)
 
 
+func _contar_lanzadores(gestor) -> int:
+	return gestor.vivos.filter(func(g): return g is Lanzador).size()
+
+
+func _primer_guardian(gestor):
+	for g in gestor.vivos:
+		if not g is Lanzador:
+			return g
+	return null
+
+
+func _lanzadores_lejos(gestor, jugador) -> bool:
+	var lejos_lanzador := INF
+	var lejos_guardian := 0.0
+	for g in gestor.vivos:
+		var d: float = g.global_position.distance_to(jugador.global_position)
+		if g is Lanzador:
+			lejos_lanzador = minf(lejos_lanzador, d)
+		else:
+			lejos_guardian = maxf(lejos_guardian, d)
+	return lejos_lanzador >= lejos_guardian - 1.5
+
+
 func _probar_oleadas(cueva) -> void:
 	var gestor = cueva.oleadas
 	var interfaz = cueva.interfaz
@@ -99,13 +122,20 @@ func _probar_oleadas(cueva) -> void:
 	comprobar(is_equal_approx(jugador.salud.actual, 80) and gestor.cristales.is_empty(), "El cristal recupera media vida (%.0f)" % jugador.salud.actual)
 	jugador.global_position = cueva.origen.global_position + Vector3(0, 1.0, 1.4)
 	await pasos(60)
-	comprobar(gestor.numero_actual() == 2 and gestor.vivos.size() == 4, "Oleada 2: 4 guardianes (%d)" % gestor.vivos.size())
-	comprobar(not gestor.vivos.is_empty() and is_equal_approx(gestor.vivos[0].velocidad_persecucion, 4.4), "Oleada 2: persiguen más rápido")
+	comprobar(gestor.numero_actual() == 2 and gestor.vivos.size() == 4, "Oleada 2: 4 enemigos (%d)" % gestor.vivos.size())
+	comprobar(_contar_lanzadores(gestor) == 2, "Oleada 2: 2 de ellos son lanzadores (%d)" % _contar_lanzadores(gestor))
+	var cuerpo_a_cuerpo = _primer_guardian(gestor)
+	comprobar(cuerpo_a_cuerpo != null and is_equal_approx(cuerpo_a_cuerpo.velocidad_persecucion, 4.4), "Oleada 2: los guardianes persiguen más rápido")
+	comprobar(_lanzadores_lejos(gestor, jugador), "Los lanzadores aparecen en los lugares más lejanos")
 	jugador.salud.llenar()
 	await _matar_oleada(gestor)
 	await pasos(60)
-	comprobar(gestor.numero_actual() == 3 and gestor.vivos.size() == 5, "Oleada 3: 5 guardianes (%d)" % gestor.vivos.size())
-	comprobar(not gestor.vivos.is_empty() and is_equal_approx(gestor.vivos[0].salud.maximo, 90.0) and is_equal_approx(gestor.vivos[0].tiempo_anticipacion, 0.45), "Oleada 3: más vida y menos aviso")
+	comprobar(gestor.numero_actual() == 3 and gestor.vivos.size() == 5, "Oleada 3: 5 enemigos (%d)" % gestor.vivos.size())
+	comprobar(_contar_lanzadores(gestor) == 2, "Oleada 3: 3 guardianes y 2 lanzadores")
+	cuerpo_a_cuerpo = _primer_guardian(gestor)
+	comprobar(cuerpo_a_cuerpo != null and is_equal_approx(cuerpo_a_cuerpo.salud.maximo, 90.0) and is_equal_approx(cuerpo_a_cuerpo.tiempo_anticipacion, 0.45), "Oleada 3: guardianes con más vida y menos aviso")
+	var lanzador = gestor.vivos.filter(func(g): return g is Lanzador)
+	comprobar(not lanzador.is_empty() and is_equal_approx(lanzador[0].salud.maximo, 50.0), "Los lanzadores conservan sus propios valores")
 	comprobar(cueva.sellado and not cueva.entrada.activa, "Durante las oleadas el sello y el cierre siguen")
 	jugador.salud.llenar()
 	await _matar_oleada(gestor)

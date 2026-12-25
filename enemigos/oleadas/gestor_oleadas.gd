@@ -27,6 +27,7 @@ const SEGUNDOS_RESTOS := 3.5 # el guardián caído se borra al terminar de hundi
 ## Las oleadas en orden. Cada una es un recurso Oleada editable aquí mismo.
 @export var oleadas: Array[Oleada] = []
 @export var escena_guardian: PackedScene
+@export var escena_lanzador: PackedScene
 ## Nodo cuyos hijos (Marker3D) son los lugares donde pueden aparecer enemigos.
 @export var puntos_aparicion: Node3D
 ## Nodo cuyos hijos (Marker3D) marcan dónde aparece el cristal de cada oleada.
@@ -74,27 +75,33 @@ func _iniciar_oleada(i: int) -> void:
 	indice = i
 	derrotados = 0
 	var oleada := oleadas[i]
-	total = oleada.guardianes
+	total = oleada.total()
 	oleada_iniciada.emit(numero_actual(), oleadas.size())
 	enemigos_cambiados.emit(0, total)
 	var lugares := _elegir_lugares(total)
-	for lugar in lugares:
+	# Los lanzadores toman los lugares más lejanos: desde ahí disparan mientras
+	# los guardianes van a por el jugador.
+	var desde := _posicion_jugador()
+	lugares.sort_custom(func(a: Vector3, b: Vector3): return a.distance_to(desde) > b.distance_to(desde))
+	for k in lugares.size():
 		# Temporizador que se detiene con la pausa: nada aparece con el menú abierto.
 		await get_tree().create_timer(intervalo_aparicion, false).timeout
 		if not activo or indice != i:
 			return
-		_aparecer(oleada, lugar)
+		_aparecer(oleada, lugares[k], k < oleada.lanzadores)
 
 
-func _aparecer(oleada: Oleada, lugar: Vector3) -> void:
-	var guardian := escena_guardian.instantiate() as Guardian
+func _aparecer(oleada: Oleada, lugar: Vector3, es_lanzador: bool) -> void:
+	var escena := escena_lanzador if es_lanzador and escena_lanzador else escena_guardian
+	var guardian := escena.instantiate() as Guardian
 	guardian.siempre_alerta = true
-	guardian.velocidad_persecucion = oleada.velocidad_persecucion
-	guardian.tiempo_anticipacion = oleada.tiempo_anticipacion
-	guardian.dano_ataque = oleada.dano_ataque
+	if not guardian is Lanzador:
+		guardian.velocidad_persecucion = oleada.velocidad_persecucion
+		guardian.tiempo_anticipacion = oleada.tiempo_anticipacion
+		guardian.dano_ataque = oleada.dano_ataque
+		# Antes de agregarlo: Salud llena la barra con el máximo al entrar al árbol.
+		guardian.get_node("Salud").maximo = oleada.salud
 	guardian.position = lugar
-	# Antes de agregarlo: Salud llena la barra con el máximo al entrar al árbol.
-	guardian.get_node("Salud").maximo = oleada.salud
 	contenedor.add_child(guardian)
 	guardian.derrotado.connect(_on_derrotado)
 	vivos.append(guardian)
@@ -152,6 +159,11 @@ func _elegir_lugares(cantidad: int) -> Array[Vector3]:
 		var extra := Vector3(1.2, 0.0, 0.0).rotated(Vector3.UP, k) if k >= lejanos.size() else Vector3.ZERO
 		elegidos.append(lejanos[k % lejanos.size()] + extra)
 	return elegidos
+
+
+func _posicion_jugador() -> Vector3:
+	var jugador := get_tree().get_first_node_in_group("jugador") as Node3D
+	return jugador.global_position if jugador else Vector3.ZERO
 
 
 func _crear_cristal(i: int) -> void:
