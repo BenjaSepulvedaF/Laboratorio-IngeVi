@@ -164,20 +164,22 @@ func animar(velocidad: float, en_suelo: bool, agarre: float, delta: float, pose_
 
 
 func _animar_borde(delta: float, escalando: bool, progreso: float) -> void:
+	fase += delta * 2.2
+	var balanceo := 0.0 if escalando else sin(fase) * 0.045
 	var t := clampf(SUAVIZADO * delta, 0.0, 1.0)
 	var esfuerzo := sin(progreso * PI) if escalando else 0.0
 	_acercar(brazo_izq, 2.85 - esfuerzo * 1.1, t)
 	_acercar(brazo_der, 2.85 - esfuerzo * 1.1, t)
 	_acercar(antebrazo_izq, 0.15 + esfuerzo * 0.9, t)
 	_acercar(antebrazo_der, 0.15 + esfuerzo * 0.9, t)
-	_acercar(pierna_izq, 0.15 + esfuerzo * 0.9, t)
-	_acercar(pierna_der, 0.05 + esfuerzo * 0.6, t)
-	_acercar(pantorrilla_izq, -0.3 - esfuerzo * 0.6, t)
-	_acercar(pantorrilla_der, -0.2 - esfuerzo * 0.5, t)
+	_acercar(pierna_izq, 0.18 + balanceo + esfuerzo * 0.9, t)
+	_acercar(pierna_der, 0.08 - balanceo + esfuerzo * 0.6, t)
+	_acercar(pantorrilla_izq, -0.35 - balanceo * 0.8 - esfuerzo * 0.6, t)
+	_acercar(pantorrilla_der, -0.25 + balanceo * 0.8 - esfuerzo * 0.5, t)
 	torso.rotation.x = lerpf(torso.rotation.x, -0.08 + esfuerzo * 0.25, t)
-	torso.rotation.z = lerpf(torso.rotation.z, 0.0, t)
+	torso.rotation.z = lerpf(torso.rotation.z, balanceo * 0.35, t)
 	cabeza.rotation.x = lerpf(cabeza.rotation.x, -0.2, t)
-	pelvis.position.y = lerpf(pelvis.position.y, PELVIS_Y, t)
+	pelvis.position.y = lerpf(pelvis.position.y, PELVIS_Y + absf(balanceo) * 0.2, t)
 
 
 # Agachado y aferrado al suelo. Con el muslo a 1.3 rad y la pantorrilla a -2.2 rad,
