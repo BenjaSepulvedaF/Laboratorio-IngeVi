@@ -38,6 +38,8 @@ const MASCARA_BORDES := 2
 const VELOCIDAD_ATERRIZAJE_AUDIBLE := 2.5
 const CAPACIDAD_INVENTARIO := 16
 const DURACION_ATAQUE := 0.26
+const POSICION_CAMARA_BASE := Vector3(0, 0.9, 0)
+const SUAVIZADO_AGARRE := 14.0
 # El golpe se aplica a mitad del tajo (no al pulsar): coincide con la animación.
 const MOMENTO_IMPACTO := 0.45
 const ALCANCE_ESPADA := 1.9
@@ -289,12 +291,22 @@ func _buscar_borde() -> void:
 			continue
 		if test_move(global_transform, colgado - global_position):
 			continue
+		var pos_antes := global_position
+		var rot_antes := global_rotation.y
+		var vista_mundo_antes := camera_pivot.global_rotation.y
 		punto_colgado = colgado
 		punto_elevado = elevado
 		punto_destino = destino
 		global_position = colgado
 		look_at(global_position - normal, Vector3.UP)
-		camera_pivot.rotation.y = 0.0
+		# Conserva la orientación previa de la cámara sin corte brusco y
+		# transiciona visual + cámara suavemente desde la posición anterior.
+		var diff_cam := wrapf(vista_mundo_antes - global_rotation.y, -PI, PI)
+		camera_pivot.rotation.y = clampf(diff_cam, -1.1, 1.1)
+		var desfase_local := to_local(pos_antes)
+		camera_pivot.position = POSICION_CAMARA_BASE + desfase_local + Vector3(0, -0.08, 0)
+		visual.position = desfase_local + Vector3(0, -0.06, 0)
+		visual.rotation.y = wrapf(rot_antes - global_rotation.y, -PI, PI)
 		velocity = Vector3.ZERO
 		_limpiar_impulsos()
 		borde_agarrado = pared.collider
@@ -629,6 +641,9 @@ func _update_animation(delta: float) -> void:
 		if velocidad_caida > VELOCIDAD_ATERRIZAJE_AUDIBLE:
 			_reproducir(sonido_aterrizaje)
 	visual.scale = visual.scale.lerp(Vector3.ONE, minf(1.0, 8.0 * delta))
+	visual.position = visual.position.lerp(Vector3.ZERO, minf(1.0, SUAVIZADO_AGARRE * delta))
+	visual.rotation.y = lerp_angle(visual.rotation.y, 0.0, minf(1.0, SUAVIZADO_AGARRE * delta))
+	camera_pivot.position = camera_pivot.position.lerp(POSICION_CAMARA_BASE, minf(1.0, SUAVIZADO_AGARRE * delta))
 	was_on_floor = apoyado
 
 
