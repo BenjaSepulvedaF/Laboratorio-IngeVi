@@ -13,6 +13,9 @@ extends EstadoIA
 
 enum Fase { CARGA, LANZAMIENTO, RECUPERACION }
 
+const SONIDO_CARGA := preload("res://assets/audio/cueva/lanzador_carga.wav")
+const SONIDO_LANZA := preload("res://assets/audio/cueva/lanzador_lanza.wav")
+
 const DURACION_LANZAMIENTO := 0.12
 const DURACION_RECUPERACION := 0.45
 const BRAZOS_ARRIBA := 170.0
@@ -27,6 +30,8 @@ var lanzador: Lanzador:
 
 var fase := Fase.CARGA
 var tiempo := 0.0
+# Crepitar del magma mientras carga: se corta al lanzar o si lo interrumpen.
+var sonido_carga: AudioStreamPlayer3D
 
 
 func entrar() -> void:
@@ -34,11 +39,13 @@ func entrar() -> void:
 	tiempo = lanzador.tiempo_carga
 	lanzador.roca_mano.visible = true
 	lanzador.roca_mano.scale = Vector3.ONE * 0.2
+	sonido_carga = lanzador.sonar(SONIDO_CARGA, -4.0)
 
 
 func salir() -> void:
 	lanzador.pose_brazos(0.0)
 	lanzador.roca_mano.visible = false
+	SonidoSuelto.cortar(sonido_carga)
 	# También si lo interrumpieron: no puede volver a cargar de inmediato.
 	lanzador.espera_lanzamiento = lanzador.espera_entre_lanzamientos
 
@@ -75,6 +82,8 @@ func actualizar(delta: float) -> void:
 func _lanzar() -> void:
 	var origen := lanzador.punto_lanzamiento()
 	lanzador.roca_mano.visible = false
+	SonidoSuelto.cortar(sonido_carga)
+	lanzador.sonar(SONIDO_LANZA, -2.0)
 	if lanzador.jugador == null:
 		return
 	var roca := RocaMagma.new()

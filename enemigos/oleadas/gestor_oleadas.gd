@@ -23,6 +23,7 @@ signal oleadas_terminadas
 const COLOR_CRISTAL := Color(0.78, 0.45, 1.0) # amatista: el cristal de la cueva
 const COLOR_APARICION := Color(1.0, 0.45, 0.15)
 const SEGUNDOS_RESTOS := 3.5 # el guardián caído se borra al terminar de hundirse
+const SONIDO_CRISTAL := preload("res://assets/audio/cueva/cristal_cura.wav")
 
 ## Las oleadas en orden. Cada una es un recurso Oleada editable aquí mismo.
 @export var oleadas: Array[Oleada] = []
@@ -170,6 +171,8 @@ func _crear_cristal(i: int) -> void:
 	var cristal := Cristal.new()
 	cristal.color = COLOR_CRISTAL
 	cristal.recuperacion = recuperacion_cristal
+	cristal.sonido_recoger = SONIDO_CRISTAL
+	cristal.tono_recoger = 1.0
 	var lugar := Vector3(0, 0.9, 0)
 	if puntos_cristal and puntos_cristal.get_child_count() > 0:
 		lugar = (puntos_cristal.get_child(i % puntos_cristal.get_child_count()) as Node3D).global_position

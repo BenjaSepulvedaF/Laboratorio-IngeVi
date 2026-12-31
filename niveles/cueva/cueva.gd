@@ -29,6 +29,11 @@ const DANO_TRAMPA := 25.0
 const PUNTO_CONTROL := &"cueva_punto_control_oleadas"
 const ESPERA_PRIMERA_OLEADA := 2.0
 const ALTURA_CIERRE := 2.1 # la losa tapa el portal (su centro, en y)
+const SONIDO_LOSA := preload("res://assets/audio/cueva/losa.wav")
+const SONIDO_OLEADA := preload("res://assets/audio/cueva/oleada_inicio.wav")
+const SONIDO_OLEADA_SUPERADA := preload("res://assets/audio/cueva/oleada_superada.wav")
+const SONIDO_SELLO := preload("res://assets/audio/cueva/sello_roto.wav")
+const SONIDO_AMBIENTE := preload("res://assets/audio/cueva/ambiente_cueva.wav")
 
 var estado: Estado = Estado.INICIO
 var estado_antes_pausa: Estado = Estado.JUGANDO
@@ -69,6 +74,7 @@ func _ready() -> void:
 	if get_tree().has_meta(ORBE_LLEVADO):
 		get_tree().remove_meta(ORBE_LLEVADO)
 
+	_iniciar_ambiente()
 	jugador.agregar_objeto("espada_madera", "Espada de Madera", 1, "arma")
 	jugador.equipar_espada(true)
 
@@ -210,11 +216,15 @@ func _comenzar_oleadas() -> void:
 
 func _on_oleada_iniciada(numero: int, total: int) -> void:
 	interfaz.mostrar_aviso("OLEADA %d / %d" % [numero, total])
+	_sonar(SONIDO_OLEADA, -6.0)
 	interfaz.mostrar_objetivo("oleadas")
 
 
-func _on_oleada_superada(numero: int, _total: int) -> void:
+func _on_oleada_superada(numero: int, total: int) -> void:
 	interfaz.mostrar_aviso("¡Oleada %d superada!" % numero, Color(0.85, 0.6, 1.0))
+	# En la última suena el sello al romperse (no los dos encima).
+	if numero < total:
+		_sonar(SONIDO_OLEADA_SUPERADA, -5.0)
 	interfaz.mostrar_objetivo("cristal")
 	# El sello se resquebraja: destella con cada oleada superada.
 	var luz: OmniLight3D = sello.get_node("Luz")
@@ -237,16 +247,19 @@ func _cerrar_entrada() -> void:
 	var tween := create_tween()
 	tween.tween_property(cierre, "position:y", ALTURA_CIERRE, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	jugador.sacudir_camara(0.12, 0.6)
+	_sonar(SONIDO_LOSA, -3.0)
 
 
 func _abrir_entrada() -> void:
 	entrada.abrir()
 	var tween := create_tween()
 	tween.tween_interval(0.8)
+	tween.tween_callback(_sonar.bind(SONIDO_LOSA, -8.0))
 	tween.tween_property(cierre, "position:y", -2.3, 1.2).set_trans(Tween.TRANS_SINE)
 
 
 func _romper_sello() -> void:
+	_sonar(SONIDO_SELLO, -3.0)
 	sellado = false
 	origen.sellado = false
 	origen.actualizar_etiqueta()
@@ -287,3 +300,28 @@ func reiniciar() -> void:
 			get_tree().remove_meta(PUNTO_CONTROL)
 		push_error("No se pudo reiniciar la cueva: " + error_string(error))
 		_menu(Estado.DERROTA)
+
+
+# --- Sonido ---------------------------------------------------------------------
+
+# Sonidos del nivel (no posicionales): avisos de oleada, la losa, el sello.
+func _sonar(sonido: AudioStream, volumen_db := -3.0) -> void:
+	var reproductor := AudioStreamPlayer.new()
+	reproductor.stream = sonido
+	reproductor.volume_db = volumen_db
+	reproductor.bus = &"SFX"
+	add_child(reproductor)
+	reproductor.play()
+	reproductor.finished.connect(reproductor.queue_free)
+
+
+# Ambiente de la cueva: un bucle grave y muy bajo, por debajo de la música.
+func _iniciar_ambiente() -> void:
+	var ambiente := AudioStreamPlayer.new()
+	ambiente.name = "Ambiente"
+	ambiente.stream = SONIDO_AMBIENTE
+	ambiente.volume_db = -14.0
+	ambiente.bus = &"Ambiente"
+	add_child(ambiente)
+	ambiente.finished.connect(ambiente.play) # vuelve a empezar al terminar
+	ambiente.play()

@@ -38,6 +38,12 @@ const MASCARA_BORDES := 2
 const VELOCIDAD_ATERRIZAJE_AUDIBLE := 2.5
 const CAPACIDAD_INVENTARIO := 16
 const DURACION_ATAQUE := 0.26
+const SONIDO_ESPADA := preload("res://assets/audio/cueva/espada.wav")
+const SONIDO_RODADA := preload("res://assets/audio/cueva/rodada.wav")
+const SONIDO_DANO := preload("res://assets/audio/cueva/dano_jugador.wav")
+const SONIDO_POCA_VIDA := preload("res://assets/audio/cueva/poca_vida.wav")
+const UMBRAL_GOLPE := 5.0 # pérdida mínima de vida de una vez para sonar como golpe
+const FRACCION_POCA_VIDA := 0.3
 const POSICION_CAMARA_BASE := Vector3(0, 0.9, 0)
 const SUAVIZADO_AGARRE := 14.0
 # El golpe se aplica a mitad del tajo (no al pulsar): coincide con la animación.
@@ -112,10 +118,23 @@ var borde_agarrado: Node3D = null
 @onready var sonido_agacharse: AudioStreamPlayer = $Sonidos/Agacharse
 # También Always: sigue sonando cuando aparece el menú de victoria (juego en pausa).
 @onready var sonido_entrega: AudioStreamPlayer = $Sonidos/Entrega
+# Sonidos de combate: se crean en _ready (ver _crear_sonido).
+var sonido_espada: AudioStreamPlayer
+var sonido_rodada: AudioStreamPlayer
+var sonido_dano: AudioStreamPlayer
+var sonido_poca_vida: AudioStreamPlayer
+# El aviso de poca vida suena una vez al cruzar el umbral hacia abajo; vuelve a
+# quedar listo solo cuando la vida sube por encima (por ejemplo, con un cristal).
+var aviso_poca_vida_listo := true
 
 
 func _ready() -> void:
 	add_to_group("jugador")
+	sonido_espada = _crear_sonido(SONIDO_ESPADA, -6.0)
+	sonido_rodada = _crear_sonido(SONIDO_RODADA, -6.0)
+	sonido_dano = _crear_sonido(SONIDO_DANO, -4.0)
+	sonido_poca_vida = _crear_sonido(SONIDO_POCA_VIDA, -2.0)
+	salud.cambiada.connect(_on_salud_cambiada)
 	_inicializar_inventario()
 	ultima_posicion_suelo = global_position
 	spring_arm.add_excluded_object(get_rid())
@@ -497,6 +516,31 @@ func reproducir_muerte() -> void:
 	_reproducir(sonido_muerte)
 
 
+func _crear_sonido(sonido: AudioStream, volumen_db: float) -> AudioStreamPlayer:
+	var reproductor := AudioStreamPlayer.new()
+	reproductor.stream = sonido
+	reproductor.volume_db = volumen_db
+	reproductor.bus = &"SFX"
+	$Sonidos.add_child(reproductor)
+	return reproductor
+
+
+# Observer sobre la propia Salud: sonido al recibir un golpe y aviso de poca vida.
+# El calor del volcán quita décimas en cada cuadro: solo cuenta como golpe una
+# pérdida de al menos UMBRAL_GOLPE de una vez (guardián, roca, trampa).
+func _on_salud_cambiada(actual: float, maximo: float, diferencia: float) -> void:
+	if salud.agotada_ya:
+		return # ya suena el sonido de muerte
+	if diferencia <= -UMBRAL_GOLPE:
+		_reproducir(sonido_dano)
+	var poca := actual <= maximo * FRACCION_POCA_VIDA
+	if poca and aviso_poca_vida_listo and diferencia < 0.0:
+		aviso_poca_vida_listo = false
+		sonido_poca_vida.play()
+	elif not poca:
+		aviso_poca_vida_listo = true
+
+
 # Variar levemente el tono evita que un sonido repetido muchas veces suene
 # idéntico y canse al oído.
 func _reproducir(sonido: AudioStreamPlayer) -> void:
@@ -519,8 +563,9 @@ func atacar() -> bool:
 	ataque_progreso = 0.0
 	direccion_ataque_actual = ataque_direccion
 	ataque_direccion = -ataque_direccion
-	sonido_agarre.pitch_scale = 1.35 if direccion_ataque_actual > 0 else 1.2
-	sonido_agarre.play()
+	# Tajo alternado: cada lado suena un poco distinto.
+	sonido_espada.pitch_scale = (1.15 if direccion_ataque_actual > 0 else 1.0) * randf_range(0.95, 1.05)
+	sonido_espada.play()
 	ataque_realizado.emit(direccion_ataque_actual)
 	return true
 
@@ -575,7 +620,7 @@ func _iniciar_rodada() -> bool:
 	var local := global_basis.inverse() * direccion_rodada
 	visual.rotation.y = atan2(-local.x, -local.z)
 	visual.scale = Vector3(1.1, 0.8, 1.1)
-	_reproducir(sonido_agacharse)
+	_reproducir(sonido_rodada)
 	rodada_iniciada.emit()
 	return true
 

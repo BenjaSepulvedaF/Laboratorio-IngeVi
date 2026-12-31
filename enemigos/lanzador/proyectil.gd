@@ -15,6 +15,7 @@ extends Node3D
 ## Avisa al chocar: true si golpeó al jugador.
 signal impacto(golpeo_jugador: bool)
 
+const SONIDO_ROMPE := preload("res://assets/audio/cueva/roca_rompe.wav")
 const RADIO := 0.3
 const MASCARA := 1 | 4 # mundo + jugador
 const DURACION_MAXIMA := 3.0
@@ -99,6 +100,8 @@ func _golpear_jugador(jugador: Node) -> void:
 # Se rompe: deja de chocar, la roca se encoge y la luz da un fogonazo y se apaga.
 func _romper() -> void:
 	activa = false
+	# La roca desaparece enseguida: el sonido queda en el lugar del impacto.
+	SonidoSuelto.reproducir_3d(get_parent(), SONIDO_ROMPE, -3.0, randf_range(0.9, 1.1), global_position)
 	var tween := create_tween().set_parallel()
 	tween.tween_property(malla, "scale", Vector3.ONE * 0.05, 0.18)
 	tween.tween_property(luz, "light_energy", 6.0, 0.06)

@@ -26,6 +26,7 @@ func entrar() -> void:
 	guardian.collision_layer = 0
 	guardian.navegacion.avoidance_enabled = false
 	_desmoronar()
+	guardian.sonar(guardian.SONIDO_DESMORONA, 0.0)
 	guardian.derrotado.emit(guardian)
 
 

@@ -68,6 +68,13 @@ extends CharacterBody3D
 @export var mostrar_estado := false
 
 const GIRO := 8.0 # velocidad de giro hacia donde avanza (rad/s)
+
+# Sonidos (3D: se oyen desde donde está el guardián). Los usan los estados.
+const SONIDO_DETECTA := preload("res://assets/audio/cueva/guardian_detecta.wav")
+const SONIDO_AVISO := preload("res://assets/audio/cueva/guardian_aviso.wav")
+const SONIDO_GOLPE := preload("res://assets/audio/cueva/guardian_golpe.wav")
+const SONIDO_GOLPEADO := preload("res://assets/audio/cueva/guardian_golpeado.wav")
+const SONIDO_DESMORONA := preload("res://assets/audio/cueva/guardian_desmorona.wav")
 const LLEGADA := 0.6 # distancia horizontal para dar un punto por alcanzado
 const COLOR_OJOS_PATRULLA := Color(1.0, 0.62, 0.18)
 const COLOR_OJOS_ALERTA := Color(1.0, 0.92, 0.2)
@@ -323,6 +330,7 @@ func recibir_golpe(dano: float, desde: Vector3) -> bool:
 	if lejos.length() > 0.01:
 		empuje = lejos.normalized() * EMPUJE_RECIBIDO
 	_destellar()
+	sonar(SONIDO_GOLPEADO, -2.0)
 	if salud.agotada_ya:
 		return true # el golpe de gracia: ya pasó a Muerto
 	if jugador:
@@ -330,6 +338,12 @@ func recibir_golpe(dano: float, desde: Vector3) -> bool:
 	if maquina.nombre_actual() in ["Patrullar", "Buscar", "Alerta"]:
 		maquina.cambiar_a("Perseguir")
 	return true
+
+
+## Reproduce un sonido desde el guardián, con una leve variación de tono para que
+## varios guardianes (o el mismo sonido repetido) no suenen idénticos.
+func sonar(sonido: AudioStream, volumen_db := 0.0, variacion := 0.08) -> AudioStreamPlayer3D:
+	return SonidoSuelto.reproducir_3d(self, sonido, volumen_db, randf_range(1.0 - variacion, 1.0 + variacion))
 
 
 ## Sale del suelo: el cuerpo sube desde abajo mientras el guardián ya está en

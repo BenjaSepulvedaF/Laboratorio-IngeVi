@@ -26,3 +26,30 @@ static func reproducir(arbol: SceneTree, sonido: AudioStream, volumen_db := -3.0
 		tween.tween_interval(maxf(duracion_max - DESVANECIDO, 0.0))
 		tween.tween_property(reproductor, "volume_db", -40.0, DESVANECIDO)
 		tween.tween_callback(reproductor.queue_free)
+
+
+## Sonido posicional (AudioStreamPlayer3D) colgado de `padre`: si el padre se
+## mueve, el sonido lo sigue. Se oye más fuerte cerca y por el lado de donde viene.
+## `posicion` lo deja en un punto fijo (para algo que está por desaparecer, como
+## una roca que se rompe). Se borra solo al terminar; se devuelve por si hay que
+## cortarlo antes (por ejemplo, un aviso que se interrumpe).
+static func reproducir_3d(padre: Node, sonido: AudioStream, volumen_db := 0.0, tono := 1.0, posicion: Variant = null) -> AudioStreamPlayer3D:
+	var reproductor := AudioStreamPlayer3D.new()
+	reproductor.stream = sonido
+	reproductor.volume_db = volumen_db
+	reproductor.pitch_scale = tono
+	reproductor.unit_size = 6.0 # a esta distancia (m) empieza a atenuarse
+	reproductor.bus = &"SFX"
+	padre.add_child(reproductor)
+	if posicion != null:
+		reproductor.global_position = posicion
+	reproductor.play()
+	reproductor.finished.connect(reproductor.queue_free)
+	return reproductor
+
+
+## Corta un sonido devuelto por reproducir_3d (si todavía existe).
+static func cortar(reproductor: Variant) -> void:
+	if is_instance_valid(reproductor):
+		reproductor.stop()
+		reproductor.queue_free()

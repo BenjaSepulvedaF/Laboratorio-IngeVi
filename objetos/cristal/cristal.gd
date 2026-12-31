@@ -15,6 +15,9 @@ const COLOR_AGUA := Color(0.35, 0.85, 1.0)
 @export var recuperacion := 0.4
 ## Color de la gema y su luz (azul agua en el volcán, amatista en la cueva).
 @export var color := COLOR_AGUA
+## Sonido al recogerlo y su tono (en el volcán, el del orbe más agudo).
+@export var sonido_recoger: AudioStream = preload("res://assets/audio/orbe.wav")
+@export var tono_recoger := 1.5
 
 var tomado := false
 var gema: MeshInstance3D
@@ -65,9 +68,9 @@ func _ready() -> void:
 	luz.omni_range = 4.0
 	add_child(luz)
 	sonido = AudioStreamPlayer3D.new()
-	sonido.stream = preload("res://assets/audio/orbe.wav")
+	sonido.stream = sonido_recoger
 	sonido.bus = &"SFX"
-	sonido.pitch_scale = 1.5
+	sonido.pitch_scale = tono_recoger
 	add_child(sonido)
 	body_entered.connect(_on_body_entered)
 

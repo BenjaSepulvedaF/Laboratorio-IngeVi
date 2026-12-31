@@ -19,6 +19,8 @@ func entrar() -> void:
 	restante = guardian.tiempo_alerta
 	guardian.fijar_ojos(guardian.COLOR_OJOS_ALERTA, 4.0)
 	guardian.mostrar_exclamacion(true)
+	# En las oleadas aparecen varios a la vez: más bajo para que no tape todo.
+	guardian.sonar(guardian.SONIDO_DETECTA, -12.0 if guardian.siempre_alerta else -5.0)
 	guardian.jugador_detectado.emit(guardian)
 
 

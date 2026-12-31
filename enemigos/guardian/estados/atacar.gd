@@ -27,6 +27,8 @@ var guardian: Guardian:
 
 var fase := Fase.ANTICIPACION
 var tiempo := 0.0
+# Zumbido de carga mientras levanta los brazos: se corta en el golpe.
+var sonido_aviso: AudioStreamPlayer3D
 
 
 func entrar() -> void:
@@ -35,6 +37,7 @@ func entrar() -> void:
 
 func salir() -> void:
 	guardian.pose_brazos(0.0)
+	SonidoSuelto.cortar(sonido_aviso)
 
 
 func actualizar(delta: float) -> void:
@@ -73,9 +76,12 @@ func actualizar(delta: float) -> void:
 func _anticipar() -> void:
 	fase = Fase.ANTICIPACION
 	tiempo = guardian.tiempo_anticipacion
+	SonidoSuelto.cortar(sonido_aviso)
+	sonido_aviso = guardian.sonar(guardian.SONIDO_AVISO, -4.0)
 
 
 func _golpear() -> void:
+	SonidoSuelto.cortar(sonido_aviso)
 	var jugador := guardian.jugador
 	# Rodar en el momento justo lo atraviesa: el jugador es invulnerable.
 	var acerto: bool = guardian.jugador_en_alcance() and not jugador.get("invulnerable")
@@ -83,6 +89,7 @@ func _golpear() -> void:
 		# El daño pasa por el mismo componente Salud que el calor y las trampas:
 		# la barra de vida del HUD reacciona sola por su señal.
 		jugador.salud.danar(guardian.dano_ataque, "guardian")
+		guardian.sonar(guardian.SONIDO_GOLPE, 0.0)
 		var hacia := jugador.global_position - guardian.global_position
 		hacia.y = 0.0
 		if hacia.length() > 0.01:
