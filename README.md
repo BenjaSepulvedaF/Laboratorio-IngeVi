@@ -1,7 +1,7 @@
 # El Juego CTM
 
 **Asignatura:** Ingeniería de Videojuegos: Fundamentos y Aplicaciones Interactivas (USACH)  
-**Entrega:** LAB 3 – Mecánica Principal Implementada  
+**Entrega:** LAB 5 – IA y Sistemas de Enemigos (NPCs)  
 **Video de demostración:** _(pendiente: agregar enlace de Google Drive / OneDrive)_  
 **Nombre del equipo:** CTM Lovers 
 
@@ -99,6 +99,90 @@ El agarre de bordes es automático al caer junto a una plataforma y no tiene lí
 
 El orbe flota en la espalda mientras se transporta, también al cruzar portales. En primera persona se oculta con el cuerpo. Al colocarlo en el monumento, viaja hasta su pedestal mediante una animación.
 
+## Enemigos de la cueva (LAB 5)
+
+La cueva tiene dos enemigos autónomos: el **guardián**, que ataca cuerpo a cuerpo, y el **lanzador**, que ataca a distancia. Custodian el Cáliz de Oro, así que no se pueden ignorar. Mientras queden guardianes, el pedestal del Cáliz está sellado.
+
+### Guardián (`enemigos/guardian/`)
+
+Su comportamiento lo decide una **máquina de estados finitos** (`ia/maquina_estados.gd` + `ia/estado.gd`). Cada estado es un nodo hijo de `MaquinaEstados` con su propio script, y tiene los métodos `entrar()` (OnEnter), `salir()` (OnExit) y `actualizar()`. Un estado pide pasar a otro por su nombre con `cambiar_a("Nombre")`, sin `if` anidados.
+
+| Estado | Qué hace | Sale hacia |
+| --- | --- | --- |
+| **Patrullar** | Recorre en bucle los `Marker3D` de su `ruta` y espera en cada punto | **Alerta** al ver al jugador |
+| **Alerta** | Se detiene, muestra un **"!"** sobre la cabeza y lo mira durante `tiempo_alerta` | **Perseguir** cuando termina el tiempo · **Buscar** si lo pierde de vista |
+| **Perseguir** | Corre hacia el jugador con NavigationAgent3D | **Atacar** a menos de `distancia_ataque` · **Buscar** si no lo ve durante `memoria` s |
+| **Atacar** | Levanta los brazos como aviso (`tiempo_anticipacion`), golpea y se recupera | **Perseguir** cuando termina el golpe |
+| **Buscar** | Va al último lugar donde lo vio y mira a ambos lados durante `tiempo_busqueda` | **Perseguir** si lo vuelve a ver · **Patrullar** si no |
+| **Muerto** | Se desmorona en pedazos y deja de colisionar | (estado final) |
+
+Desde cualquier estado pasa a **Muerto** cuando su `Salud` llega a cero. Un espadazo durante Patrullar, Alerta o Buscar lo hace perseguir al jugador de inmediato.
+
+- **Navegación:** la cueva tiene una `NavigationRegion3D` con la malla horneada. El guardián usa `NavigationAgent3D.set_target_position()`, así que rodea pilares y muros en vez de ir en línea recta.
+- **Detección:** solo ve al jugador si se cumplen tres condiciones a la vez:
+  1. está dentro de `rango_vision`;
+  2. está dentro del cono de `angulo_vision`, o a menos de `rango_cercania`, aunque esté a su espalda;
+  3. un raycast no encuentra una pared en medio.
+
+  Agachado, el rango se reduce con `factor_agachado`, así que se puede pasar a escondidas. Sus ojos se ven amarillos al patrullar y rojos al perseguir.
+- **Integración:** su golpe daña al jugador con `Salud.danar()`, el mismo componente de vida del resto del juego, y además lo empuja y sacude la cámara. El guardián tiene su propio `Salud` y reacciona a sus señales `cambiada` y `agotada` (patrón Observer). Al morir se desmorona, y el HUD actualiza el contador **Guardianes N / M**. Cuando todos caen, empiezan las oleadas.
+
+### Lanzador (`enemigos/lanzador/`)
+
+Hereda del guardián (`class_name Lanzador extends Guardian`, con una escena heredada de `guardian.tscn`). Reutiliza la misma máquina de estados y solo cambia el comportamiento de dos estados:
+
+- **Perseguir** usa `mantener_distancia.gd`: se acerca si el jugador está a más de `distancia_maxima` o detrás de un pilar, retrocede si está a menos de `distancia_minima` y, entre ambas distancias, espera mirándolo.
+- **Atacar** usa `lanzar.gd`: levanta una roca de magma sobre la cabeza durante `tiempo_carga`, que sirve de aviso, y la lanza. La roca se rompe contra las paredes, y **rodar** la atraviesa sin recibir daño. Un espadazo interrumpe la carga.
+
+### Combate por oleadas (`enemigos/oleadas/`)
+
+Al derrotar a los dos guardianes del sigilo, la entrada se cierra con una losa y comienzan **3 oleadas**, cada una más difícil. Los enemigos de oleada salen del suelo lejos del jugador y siempre lo ven (`siempre_alerta`).
+
+- Cada oleada es un recurso `Oleada` editable en el Inspector del nodo `GestorOleadas`.
+- Al superar una oleada aparece un **cristal morado** que recupera la mitad de la vida.
+- Al terminar la tercera oleada se rompe el sello del Cáliz y se abre la entrada.
+- Si el jugador muere durante las oleadas, **Reintentar** lo devuelve a la oleada 1 sin repetir el sigilo.
+
+### Cómo interactuar con ellos
+
+- **Sigilo:** agáchate (Shift / B) para reducir su rango de visión y esconderte tras los pilares para cortar el raycast.
+- **Combate:** golpea con la espada (clic izquierdo / RB) durante la recuperación del enemigo. Hacer clic sin parar no sirve: tras cada golpe tiene `invulnerabilidad` breve.
+- **Esquivar:** cuando un guardián levanta los brazos o un lanzador levanta la roca, rueda (Q / clic derecho / LB) o aléjate.
+
+### Parámetros en el Inspector
+
+Selecciona un guardián o lanzador en `niveles/cueva/cueva.tscn`. Los parámetros están agrupados:
+
+| Grupo | Parámetro | Valor | Efecto |
+| --- | --- | --- | --- |
+| Patrulla | `ruta` | — | Nodo cuyos `Marker3D` hijos forman la ruta, en orden |
+| | `velocidad_patrulla` | 2.0 m/s | Velocidad al patrullar |
+| | `espera_en_punto` | 1.0 s | Pausa en cada punto de la ruta |
+| Detección | `rango_vision` | 10 m | Distancia máxima a la que ve al jugador |
+| | `angulo_vision` | 90° | Apertura total del cono de visión |
+| | `rango_cercania` | 2.5 m | Lo nota aunque esté fuera del cono |
+| | `factor_agachado` | 0.55 | Multiplica el rango si el jugador va agachado |
+| Persecución | `tiempo_alerta` | 0.7 s | Duración del "!" antes de perseguir |
+| | `velocidad_persecucion` | 4.2 m/s | Algo más lenta que el jugador (5 m/s) |
+| | `memoria` | 1.5 s | Tiempo que sigue persiguiendo sin verlo |
+| | `tiempo_busqueda` | 3.0 s | Tiempo que busca antes de volver a patrullar |
+| Ataque | `distancia_ataque` | 1.6 m | Distancia a la que empieza a atacar |
+| | `alcance_ataque` | 2.1 m | Alcance real del golpe |
+| | `dano_ataque` | 20 | Daño por golpe |
+| | `tiempo_anticipacion` | 0.55 s | Aviso antes del golpe (ventana para esquivar) |
+| | `tiempo_recuperacion` | 0.7 s | Pausa tras el golpe (ventana para contraatacar) |
+| | `empuje_ataque` | 14 | Fuerza con la que empuja al jugador |
+| | `invulnerabilidad` | 0.5 s | Tiempo sin recibir daño tras un espadazo |
+| Oleadas | `siempre_alerta` | No | Siempre ve al jugador |
+| Depuración | `mostrar_estado` | No | Muestra el estado actual sobre la cabeza |
+| Lanzamiento (lanzador) | `distancia_minima` / `distancia_maxima` | 5 / 12 m | Distancia que intenta mantener |
+| | `velocidad_retroceso` | 3.0 m/s | Velocidad al alejarse |
+| | `tiempo_carga` | 0.8 s | Aviso antes de lanzar |
+| | `espera_entre_lanzamientos` | 1.8 s | Pausa entre rocas |
+| | `dano_proyectil` / `velocidad_proyectil` | 15 / 12 m/s | Daño y velocidad de la roca |
+
+La vida máxima se edita en el nodo hijo `Salud` (`maximo`): 75 para el guardián y 50 para el lanzador. En `GestorOleadas`, la lista `oleadas` define, por cada oleada, cuántos guardianes y lanzadores aparecen y la velocidad, el aviso, el daño y la vida de los guardianes. También define la pausa entre oleadas y cuánto cura cada cristal (`recuperacion_cristal`).
+
 ## Organización
 
 El proyecto se organiza **por funcionalidad**: cada pieza del juego tiene su propia carpeta con su escena y su script. Así quien trabaja en una pieza toca una sola carpeta y se reducen los conflictos de merge.
@@ -106,8 +190,14 @@ El proyecto se organiza **por funcionalidad**: cada pieza del juego tiene su pro
 ```
 ├── niveles/
 │   ├── spawn/      Vestíbulo inicial (escena principal)
-│   └── mundo/      Nivel volcánico: partida, generador de parkour, paisaje y lava
+│   ├── mundo/      Nivel volcánico: partida, generador de parkour, paisaje y lava
+│   └── cueva/      Mazmorra: sigilo, oleadas y Cáliz de Oro
 ├── jugador/        Movimiento del jugador y personaje articulado
+├── ia/             Máquina de estados reutilizable (MaquinaEstados, EstadoIA)
+├── enemigos/
+│   ├── guardian/   Guardián cuerpo a cuerpo y sus estados
+│   ├── lanzador/   Lanzador a distancia, sus estados y la roca de magma
+│   └── oleadas/    Recurso Oleada y GestorOleadas
 ├── objetos/
 │   ├── orbe/       Orbe Sagrado
 │   ├── puerta/     Portales entre niveles
@@ -155,8 +245,10 @@ godot --headless --path . --script res://tests/test_salud.gd --fixed-fps 120
 godot --headless --path . --script res://tests/test_cristales.gd --fixed-fps 120
 godot --headless --path . --script res://tests/test_monumento.gd --fixed-fps 120
 godot --headless --path . --script res://tests/test_cueva.gd --fixed-fps 120
+godot --headless --path . --script res://tests/test_guardian.gd --fixed-fps 120
+godot --headless --path . --script res://tests/test_lanzador.gd --fixed-fps 120
 ```
 
-Las pruebas cubren transferencias del orbe, lava, reintentos, cámaras, pausa, entrega y victoria; caras y esquinas agarrables, obstrucciones, soltarse y ausencia de límite de tiempo; los 74 saltos individuales de ida/vuelta (incluida la torre); y un viaje continuo desde la aparición hasta la victoria en el monumento del vestíbulo, con viento y calor activos. En la prueba continua el jugador usa las acciones de movimiento y salto, sin teletransportes ni cambios artificiales de velocidad. `test_inestables` comprueba el temblor, la caída por física, la reaparición, el derrumbe estando colgado y las acciones con mando (botones y sticks). `test_monumento` comprueba el paso del orbe entre escenas, la entrega en el monumento, la victoria, jugar de nuevo, los portales sellados, el título del nivel, el cronómetro (incluida la pausa y el reintento) y que todas las flechas apunten bien, de ida y de vuelta. `test_cueva` comprueba los portales, la barra de roca conectada a Salud, la trampa, la espada, el inventario (incluido arrastrar y soltar), llevar el Cáliz al monumento y la derrota.
+Las pruebas cubren transferencias del orbe, lava, reintentos, cámaras, pausa, entrega y victoria; caras y esquinas agarrables, obstrucciones, soltarse y ausencia de límite de tiempo; los 74 saltos individuales de ida/vuelta (incluida la torre); y un viaje continuo desde la aparición hasta la victoria en el monumento del vestíbulo, con viento y calor activos. En la prueba continua el jugador usa las acciones de movimiento y salto, sin teletransportes ni cambios artificiales de velocidad. `test_inestables` comprueba el temblor, la caída por física, la reaparición, el derrumbe estando colgado y las acciones con mando (botones y sticks). `test_monumento` comprueba el paso del orbe entre escenas, la entrega en el monumento, la victoria, jugar de nuevo, los portales sellados, el título del nivel, el cronómetro (incluida la pausa y el reintento) y que todas las flechas apunten bien, de ida y de vuelta. `test_cueva` comprueba los portales, la barra de roca conectada a Salud, la trampa, la espada, el inventario (incluido arrastrar y soltar), llevar el Cáliz al monumento y la derrota. También cubre las tres oleadas, los cristales y el reintento desde la oleada 1. `test_guardian` comprueba cada estado y transición de la FSM, la navegación alrededor de pilares, el cono, el rango y el raycast, el sigilo agachado, el daño en ambos sentidos y la muerte. `test_lanzador` comprueba la distancia que mantiene, la carga y el lanzamiento, la línea de tiro, la rodada que atraviesa la roca y la interrupción con la espada.
 
 `test_viaje` usa un mapa aleatorio y a veces falla porque el bot se demora en una plataforma inestable o falla un salto puntual. Si falla, vuelve a ejecutarla.
